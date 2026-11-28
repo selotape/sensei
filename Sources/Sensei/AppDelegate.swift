@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             startTap()
             return
         }
-        bar.setTitle("Sensei needs Accessibility")
+        bar.setTitle("🥋 ⚠︎ access")
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
             if AXIsProcessTrusted() {
                 t.invalidate()
@@ -116,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             tap = t
             refreshTitle()
         } else {
-            bar.setTitle("Sensei: tap failed (Input Monitoring?)")
+            bar.setTitle("🥋 ⚠︎ tap")
         }
     }
 
@@ -157,13 +157,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func refreshTitle() {
         if tapStopped {
-            bar.setTitle("Sensei: stopped (too slow), relaunch")
+            bar.setTitle("🥋 ⚠︎ stopped")
         } else if configError {
-            bar.setTitle("Sensei: config error")
+            bar.setTitle("🥋 ⚠︎ config")
         } else if judge.config.paused {
             bar.setTitle(breakerTripped ? "⏸ breaker" : "⏸ paused")
         } else {
-            bar.setTitle("✓\(judge.score.obeyed) ✗\(judge.score.slow)")
+            bar.setTitle("🥋 ✓\(judge.score.obeyed) ✗\(judge.score.slow)")
         }
     }
 

@@ -22,7 +22,7 @@ final class StatusBar: NSObject, NSMenuDelegate {
         super.init()
         menu.delegate = self
         item.menu = menu
-        setTitle("Sensei")
+        setTitle("🥋")
     }
 
     func setTitle(_ s: String) { item.button?.title = s }
