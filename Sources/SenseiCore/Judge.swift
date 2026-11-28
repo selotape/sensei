@@ -109,7 +109,7 @@ public final class Judge {
                 return Outcome(verdict, action, records)   // a later press in a blocked streak
             }
             score.slow += 1
-            records.append(Record(t: t, kind: .slow, rule: rule, mode: mode, shortcut: lesson.headline, detail: detail(of: input)))
+            records.append(Record(t: t, kind: .slow, rule: rule, mode: mode, shortcut: lesson.headline))   // no titles on disk
             if !lesson.expect.isEmpty { pending = (lesson, t + config.obeyWindow) }
             if mode == .block {
                 action = rule == .menuClick ? .closeMenu : action
@@ -136,23 +136,18 @@ public final class Judge {
         return l
     }
 
-    private func detail(of input: Input) -> String? {
-        switch input {
-        case .click(.menuItem(let title, _)): return title
-        case .click(.dockApp(let name, _)): return name
-        case .click(.browserTab(let title)): return title
-        default: return nil
-        }
-    }
-
     private func remember(_ input: Input) {
         let s: String
         switch input {
-        // Only shortcuts and navigation keys are named. Plain typing is never stored.
+        // Only ⌘ shortcuts and navigation keys are named: ⌥/⌃ combos type characters on many layouts.
         case .key(let code, let mods, _):
             let navKeys: Set<Int> = [KeyNames.left, KeyNames.right, KeyNames.up, KeyNames.down, KeyNames.delete]
-            s = (mods.isEmpty || mods == .shift) && !navKeys.contains(code) ? "key" : Shortcut(mods, KeyNames.name(code)).description
-        case .click(let target): s = "click \(target)"
+            s = mods.contains(.command) || navKeys.contains(code) ? Shortcut(mods, KeyNames.name(code)).description : "key"
+        // Only the kind of target, never its title.
+        case .click(.menuItem(_, let shortcut)): s = "click menuItem \(shortcut?.description ?? "-")"
+        case .click(.dockApp): s = "click dockApp"
+        case .click(.browserTab): s = "click browserTab"
+        case .click(.other): s = "click other"
         }
         recent.append(s)
         if recent.count > 5 { recent.removeFirst() }

@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var tap: EventTap?
     private var frontApp: String?
     private var configError = false
+    private var tapStopped = false
     private var breakerTripped = false
     private let myPid = ProcessInfo.processInfo.processIdentifier
 
@@ -60,14 +61,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 store.saveConfig(.starter)
             }
         } catch {
+            // A broken file must never mean "start blocking": start paused and say so.
             store.quarantineConfig()
-            store.saveConfig(.starter)
+            var safe = Config.starter
+            safe.paused = true
+            judge.config = safe
+            store.saveConfig(safe)
+            configError = true
         }
     }
 
     private func reloadConfig() {
         do {
-            if let c = try store.loadConfig() {
+            if var c = try store.loadConfig() {
+                c.paused = judge.config.paused   // pause is yours: a file edit can't undo it
                 judge.config = c
                 configError = false
             }
@@ -97,6 +104,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         gate.onOutcome = { [unowned self] o in MainActor.assumeIsolated { self.apply(o) } }
         let t = EventTap { [unowned self] type, event in
             MainActor.assumeIsolated { self.gate.handle(type, event) }
+        }
+        t.onGiveUp = { [unowned self] in
+            MainActor.assumeIsolated {
+                self.judge.config.paused = true
+                self.tapStopped = true
+                self.refreshTitle()
+            }
         }
         if t.start() {
             tap = t
@@ -142,7 +156,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: UI
 
     private func refreshTitle() {
-        if configError {
+        if tapStopped {
+            bar.setTitle("Sensei: stopped (too slow), relaunch")
+        } else if configError {
             bar.setTitle("Sensei: config error")
         } else if judge.config.paused {
             bar.setTitle(breakerTripped ? "⏸ breaker" : "⏸ paused")
@@ -156,17 +172,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var snap: [String: Any] = [
             "t": now,
             "recent": judge.recent,
-            "lastVerdict": String(describing: judge.lastVerdict),
+            "lastVerdict": judge.lastVerdict.kind,
             "frontApp": frontApp ?? "",
             "paused": judge.config.paused,
             "modes": Dictionary(uniqueKeysWithValues: RuleID.allCases.map { ($0.rawValue, judge.config.mode($0).rawValue) }),
         ]
         if let h = gate.lastHit {
-            snap["click"] = [
-                "target": String(describing: h.target),
-                "role": h.role ?? "", "subrole": h.subrole ?? "", "title": h.title ?? "",
-                "bundleId": h.bundleId ?? "",
-            ]
+            let kind: String
+            switch h.target {
+            case .menuItem(_, let sc): kind = "menuItem \(sc?.description ?? "-")"
+            case .dockApp: kind = "dockApp"
+            case .browserTab: kind = "browserTab"
+            case .other: kind = "other"
+            }
+            // Roles and the app id only: never titles (they can hold email subjects, doc names).
+            snap["click"] = ["target": kind, "role": h.role ?? "", "subrole": h.subrole ?? "", "bundleId": h.bundleId ?? ""]
         }
         store.appendFeedback(snap)
         toast.show(headline: "📝", detail: "Feedback saved. Tell the agent: fix the last feedback", color: .systemPurple, seconds: 2)

@@ -15,11 +15,13 @@ The first launch asks for **Accessibility** (System Settings → Privacy & Secur
 
 **Panic key: ⌃⌥⌘S** pauses and resumes everything. If more than 20 blocks fire in a minute, Sensei also pauses itself.
 
-### Keep the permission across rebuilds (one-time)
+### Signing and the permission
 
-macOS ties the Accessibility grant to the app's signature, and an ad-hoc signature changes on every build. Make one self-signed certificate and `dev.sh` will use it:
+`dev.sh` signs ad-hoc with the hardened runtime by default, so every rebuild asks for Accessibility again. That's the safe choice on a shared or family Mac: no new code inherits the grant silently.
 
-Keychain Access → Certificate Assistant → Create a Certificate… → Name `Sensei Dev`, Identity Type *Self Signed Root*, Certificate Type *Code Signing* → Create.
+On your own dev Mac you can keep the grant across rebuilds with a self-signed certificate (Keychain Access → Certificate Assistant → Create a Certificate… → Name `Sensei Dev`, Self Signed Root, Code Signing), then `SENSEI_SIGN_IDENTITY="Sensei Dev" ./dev.sh`. Never click "Always Allow" when codesign asks for the key. Anything signed with that cert gets the grant.
+
+**Corporate Macs:** an unnotarized app that watches all keys will likely trip endpoint security. Check with IT before running it.
 
 ## Rules
 
@@ -36,11 +38,11 @@ Change a mode from the menu-bar item. **Hint** shows a toast and lets the action
 
 ## Tweak it
 
-Everything lives in `~/Library/Application Support/Sensei/`:
+Everything lives in `~/Library/Application Support/Sensei/` (owner-only permissions):
 
-- `config.json`: modes, thresholds, toast text, exempt apps. **Hot-reloaded within a second**, no rebuild needed. A missing key falls back to its default.
-- `log.jsonl`: one line per slow-way action or obeyed lesson. It never holds typed text.
-- `feedback.jsonl`: press **⌃⌥⌘X** right after Sensei gets something wrong. The line records what it saw (the clicked element's role and title, the last few key names, the verdict).
+- `config.json`: modes, thresholds, toast text, exempt apps. **Hot-reloaded within a second**, no rebuild needed. A missing key falls back to its default; out-of-range numbers are clamped; a file edit can't unpause Sensei; a broken file at launch starts it paused.
+- `log.jsonl`: one line per slow-way action or obeyed lesson: rule, mode, shortcut, time. No typed text and no window, tab or menu titles. Rotates at 2 MB.
+- `feedback.jsonl`: press **⌃⌥⌘X** right after Sensei gets something wrong. The line records what it saw: the clicked element's role and app id, the last few ⌘-shortcuts or navigation keys, the verdict. No titles, no typed text.
 
 ```json
 {

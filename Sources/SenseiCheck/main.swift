@@ -237,5 +237,25 @@ do {
     check("G8", hit.target == .other || hit.role != nil)
 }
 
+// S1-S5: security-review regressions
+do {
+    let c = try? JSONDecoder().decode(Config.self, from: Data(#"{"spamThreshold":0,"breakerBlocks":999999,"breakerWindow":-5,"spamGap":1e9,"texts":{"menuClick":{"detail":"\#(String(repeating: "x", count: 500))"}}}"#.utf8))
+    check("S1 config clamped", c?.spamThreshold == 2 && c?.breakerBlocks == 100 && c?.breakerWindow == 1
+          && c?.spamGap == 2 && c?.texts["menuClick"]?.detail?.count == 80, "\(String(describing: c))")
+}
+do {
+    let j = judge([.menuClick: .block])
+    let o = j.judge(.click(.menuItem(title: "Q3 reorg - CONFIDENTIAL", shortcut: Shortcut(.command, "O"))), at: t0)
+    check("S2 no titles in log", o.records.allSatisfy { $0.detail == nil })
+    check("S3 no titles in recent", !j.recent.joined().contains("CONFIDENTIAL") && !j.lastVerdict.kind.contains("CONFIDENTIAL"))
+    _ = j.judge(key(37, opt), at: t0 + 1)   // ⌥L types "@" on some layouts
+    check("S4 ⌥ combos not named", j.recent.last == "key")
+}
+do {
+    let (g, probes, _) = gate([.menuClick: .off, .dockClick: .off, .browserTab: .off], hit: menuHit)
+    let dropped = g.handle(.leftMouseDown, mouse(.leftMouseDown))
+    check("S5 no AX probe when click rules are off", !dropped && probes() == 0)
+}
+
 print("\(passed)/\(passed + failed) passed")
 exit(failed == 0 ? 0 : 1)

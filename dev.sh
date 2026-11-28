@@ -1,7 +1,10 @@
 #!/bin/bash
 # Sensei dev loop: self-test, build, sign, relaunch. Run after every code change.
+#   ./dev.sh        normal
+#   ./dev.sh soft   switch to the soft preset first (hints only, nothing blocked)
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "${BASH_SOURCE[0]}")"
+[[ -f Package.swift ]] || { echo "run from the sensei repo"; exit 1; }
 
 echo "== self-test"
 swift run -q SenseiCheck
@@ -10,32 +13,29 @@ echo "== build"
 swift build -q -c release --product Sensei
 BIN="$(swift build -c release --show-bin-path)/Sensei"
 
-APP=build/Sensei.app
+APP="$PWD/build/Sensei.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN" "$APP/Contents/MacOS/Sensei"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
-# One stable identity keeps the Accessibility grant across rebuilds (see README).
-IDENTITY="${SENSEI_SIGN_IDENTITY:-Sensei Dev}"
-if security find-identity -p codesigning | grep -q "\"$IDENTITY\""; then
-  codesign --force -s "$IDENTITY" "$APP"
-else
-  echo "WARN: no '$IDENTITY' certificate. Ad-hoc signing: you'll re-grant Accessibility after each build."
-  codesign --force -s - "$APP"
-fi
+# --options runtime (hardened runtime) blocks code injection (DYLD_INSERT_LIBRARIES)
+# into the app that holds the Accessibility grant.
+# Default: ad-hoc signing, so every build needs a fresh grant (safest on a shared Mac).
+# Set SENSEI_SIGN_IDENTITY="Sensei Dev" to keep the grant across rebuilds (see README).
+IDENTITY="${SENSEI_SIGN_IDENTITY:--}"
+codesign --force --options runtime -s "$IDENTITY" "$APP"
 
-# ./dev.sh soft  -> start from presets/soft.json (hints only, nothing blocked).
-# Only applies when there's no config yet, so it never overwrites your tweaks.
 CONF_DIR="$HOME/Library/Application Support/Sensei"
-if [[ "${1:-}" == "soft" && ! -f "$CONF_DIR/config.json" ]]; then
-  mkdir -p "$CONF_DIR"
-  cp presets/soft.json "$CONF_DIR/config.json"
+if [[ "${1:-}" == "soft" ]]; then
+  mkdir -p "$CONF_DIR" && chmod 700 "$CONF_DIR"
+  [[ -f "$CONF_DIR/config.json" ]] && cp "$CONF_DIR/config.json" "$CONF_DIR/config.before-soft.json"
+  cp presets/soft.json "$CONF_DIR/config.json" && chmod 600 "$CONF_DIR/config.json"
   echo "== soft preset installed (hints only)"
 fi
 
 echo "== relaunch"
-pkill -x Sensei || true
+pkill -f "Sensei.app/Contents/MacOS/Sensei" || true
 sleep 0.3
 open "$APP"
 echo "Sensei running ($(git rev-parse --short HEAD 2>/dev/null || echo dev))"

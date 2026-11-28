@@ -47,6 +47,16 @@ public enum Verdict: Equatable {
         case .hint(let l), .block(let l): return l
         }
     }
+    /// A title-free name, safe to store.
+    public var kind: String {
+        switch self {
+        case .allow: return "allow"
+        case .swallow: return "swallow"
+        case .hint(let l): return "hint \(l.rule.rawValue) \(l.headline)"
+        case .block(let l): return "block \(l.rule.rawValue) \(l.headline)"
+        }
+    }
+
     /// True when the Mac layer must drop the event.
     public var drops: Bool {
         switch self {
@@ -138,6 +148,23 @@ public struct Config: Codable, Equatable {
         exemptBundleIds = try c.decodeIfPresent([String].self, forKey: .exemptBundleIds) ?? s.exemptBundleIds
         breakerBlocks = try c.decodeIfPresent(Int.self, forKey: .breakerBlocks) ?? s.breakerBlocks
         breakerWindow = try c.decodeIfPresent(Double.self, forKey: .breakerWindow) ?? s.breakerWindow
+        clamp()
+    }
+
+    /// config.json is a user-writable file: never trust its numbers or text.
+    /// Out-of-range values could disable the breaker or block every ⌫, so they're forced into range.
+    public mutating func clamp() {
+        func c(_ v: Double, _ lo: Double, _ hi: Double, _ dflt: Double) -> Double { v.isFinite ? min(max(v, lo), hi) : dflt }
+        let s = Config.starter
+        spamThreshold = min(max(spamThreshold, 2), 50)
+        spamGap = c(spamGap, 0.05, 2, s.spamGap)
+        obeyWindow = c(obeyWindow, 1, 60, s.obeyWindow)
+        toastSeconds = c(toastSeconds, 0.5, 10, s.toastSeconds)
+        breakerBlocks = min(max(breakerBlocks, 1), 100)
+        breakerWindow = c(breakerWindow, 1, 600, s.breakerWindow)
+        texts = texts.mapValues { LessonText(headline: $0.headline.map { String($0.prefix(24)) },
+                                             detail: $0.detail.map { String($0.prefix(80)) }) }
+        exemptBundleIds = Array(exemptBundleIds.prefix(100))
     }
 
     public func mode(_ rule: RuleID) -> Mode {

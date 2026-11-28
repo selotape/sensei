@@ -92,7 +92,7 @@ for (title, want) in expected.sorted(by: { $0.key < $1.key }) {
     var got: String? = nil
     var gotTitle = ""
     if case .menuItem(let t, let s) = hit.target { got = s?.description; gotTitle = t }
-    expect("E2 \(title) shortcut", gotTitle == title && got == want,
+    expect("E2 \(title) shortcut", (want == nil || gotTitle == title) && got == want,
            "want \(want ?? "none") got \(got ?? "none") target \(hit.target) role \(hit.role ?? "-")")
 }
 

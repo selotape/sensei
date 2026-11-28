@@ -14,11 +14,12 @@ public final class Gate {
     /// Called with every Judge outcome, inside the tap callback. Keep it cheap.
     public var onOutcome: (Outcome) -> Void = { _ in }
 
+    public static let clickRules: [RuleID] = [.menuClick, .dockClick, .browserTab]
     public private(set) var lastHit: AXProbe.Hit?
     private var swallowNextMouseUp = false
 
     public init(judge: Judge,
-                probe: @escaping (CGPoint) -> AXProbe.Hit = AXProbe.probe,
+                probe: @escaping (CGPoint) -> AXProbe.Hit = { AXProbe.probe($0) },
                 frontApp: @escaping () -> String? = { nil },
                 clock: @escaping () -> Double = { Date().timeIntervalSince1970 },
                 ownPid: pid_t = ProcessInfo.processInfo.processIdentifier) {
@@ -37,7 +38,10 @@ public final class Gate {
 
         case .leftMouseDown:
             swallowNextMouseUp = false
-            if judge.config.paused { return false }      // skip the AX call entirely
+            // Skip the AX call (and its cost to every click) whenever it can't matter.
+            if judge.config.paused { return false }
+            if Gate.clickRules.allSatisfy({ judge.config.mode($0) == .off }) { return false }
+            if let app = frontApp(), judge.config.exemptBundleIds.contains(app) { return false }
             let hit = probe(event.location)
             lastHit = hit
             if hit.pid == ownPid { return false }         // Sensei's own menu always works

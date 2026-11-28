@@ -10,7 +10,6 @@ public enum AXProbe {
         public var bundleId: String?
         public var role: String?
         public var subrole: String?
-        public var title: String?
         public init(target: Target = .other, pid: pid_t = 0, bundleId: String? = nil) {
             self.target = target
             self.pid = pid
@@ -26,23 +25,32 @@ public enum AXProbe {
         return s
     }()
 
+    /// Whole-probe budget. The tap blocks all input while we probe, so we stop early.
+    public static let budget: Double = 0.05
+
     /// `point` is in global top-left coordinates, the same space CGEvent.location uses.
-    public static func probe(_ point: CGPoint) -> Hit {
+    /// Reads only roles and shortcuts. The menu-item and Dock titles feed the toast and
+    /// are never stored. `skipPid` (Sensei itself) returns right after the first call.
+    public static func probe(_ point: CGPoint, skipPid: pid_t = getpid()) -> Hit {
+        let deadline = CFAbsoluteTimeGetCurrent() + budget
         var raw: AXUIElement?
         guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &raw) == .success,
               var el = raw else { return Hit() }
 
         var hit = Hit()
         AXUIElementGetPid(el, &hit.pid)
+        if hit.pid == skipPid { return hit }
         hit.bundleId = NSRunningApplication(processIdentifier: hit.pid)?.bundleIdentifier
-        hit.role = string(el, kAXRoleAttribute)
-        hit.subrole = string(el, kAXSubroleAttribute)
-        hit.title = string(el, kAXTitleAttribute)
 
         // The hit is often a child (text, image) of the element we care about: walk up 3 levels.
-        for _ in 0...3 {
+        for level in 0..<3 {
+            if CFAbsoluteTimeGetCurrent() > deadline { break }
             let role = string(el, kAXRoleAttribute)
             let sub = string(el, kAXSubroleAttribute)
+            if level == 0 {
+                hit.role = role
+                hit.subrole = sub
+            }
 
             if role == kAXMenuItemRole {
                 let shortcut = Shortcut.fromAXMenu(
@@ -50,7 +58,9 @@ public enum AXProbe {
                     glyph: int(el, kAXMenuItemCmdGlyphAttribute),
                     virtualKey: int(el, kAXMenuItemCmdVirtualKeyAttribute),
                     axModifiers: int(el, kAXMenuItemCmdModifiersAttribute) ?? 0)
-                hit.target = .menuItem(title: string(el, kAXTitleAttribute) ?? "", shortcut: shortcut)
+                // Only read the title when there's something to teach.
+                let title = shortcut == nil ? "" : (string(el, kAXTitleAttribute) ?? "")
+                hit.target = .menuItem(title: title, shortcut: shortcut)
                 return hit
             }
             if role == "AXDockItem" {
@@ -61,9 +71,9 @@ public enum AXProbe {
                 return hit
             }
             if let b = hit.bundleId, browsers.contains(b), role == kAXRadioButtonRole {
-                let parentRole = element(el, kAXParentAttribute).flatMap { string($0, kAXRoleAttribute) }
+                let parentRole = sub == "AXTabButton" ? nil : element(el, kAXParentAttribute).flatMap { string($0, kAXRoleAttribute) }
                 if sub == "AXTabButton" || parentRole == kAXTabGroupRole {
-                    hit.target = .browserTab(title: string(el, kAXTitleAttribute) ?? "")
+                    hit.target = .browserTab(title: "")   // tab titles are never read
                     return hit
                 }
             }

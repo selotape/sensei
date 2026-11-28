@@ -9,6 +9,10 @@ public final class EventTap {
 
     private var tap: CFMachPort?
     private let handler: Handler
+    private var disables: [CFAbsoluteTime] = []
+    /// Called when macOS keeps disabling the tap for being slow: we stop instead of
+    /// freezing input again and again.
+    public var onGiveUp: () -> Void = {}
 
     public init(handler: @escaping Handler) { self.handler = handler }
 
@@ -28,7 +32,7 @@ public final class EventTap {
                 let me = Unmanaged<EventTap>.fromOpaque(refcon).takeUnretainedValue()
                 // macOS turns a slow tap off. Turn it straight back on.
                 if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-                    if let t = me.tap { CGEvent.tapEnable(tap: t, enable: true) }
+                    me.reenable(timedOut: type == .tapDisabledByTimeout)
                     return Unmanaged.passUnretained(event)
                 }
                 return me.handler(type, event) ? nil : Unmanaged.passUnretained(event)
@@ -42,6 +46,20 @@ public final class EventTap {
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
         return true
+    }
+
+    /// Re-enables after a disable, but gives up after 3 timeouts in a minute.
+    private func reenable(timedOut: Bool) {
+        guard let t = tap else { return }
+        if timedOut {
+            let now = CFAbsoluteTimeGetCurrent()
+            disables = disables.filter { now - $0 < 60 } + [now]
+            if disables.count > 3 {
+                onGiveUp()
+                return   // stays off: input flows untouched
+            }
+        }
+        CGEvent.tapEnable(tap: t, enable: true)
     }
 
     public static func decodeKey(_ e: CGEvent) -> Input {
@@ -59,8 +77,12 @@ public final class EventTap {
 
     /// Closes an open menu after a blocked menu click.
     public static func postEscape() {
-        let src = CGEventSource(stateID: .hidSystemState)
-        CGEvent(keyboardEventSource: src, virtualKey: CGKeyCode(KeyNames.escape), keyDown: true)?.post(tap: .cghidEventTap)
-        CGEvent(keyboardEventSource: src, virtualKey: CGKeyCode(KeyNames.escape), keyDown: false)?.post(tap: .cghidEventTap)
+        // Private source + cleared flags: a held ⌘ or ⌥ must not turn this into ⌘⎋ or ⌥⎋.
+        let src = CGEventSource(stateID: .privateState)
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: src, virtualKey: CGKeyCode(KeyNames.escape), keyDown: down)
+            e?.flags = []
+            e?.post(tap: .cghidEventTap)
+        }
     }
 }
