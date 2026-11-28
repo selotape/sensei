@@ -5,6 +5,7 @@ import Foundation
 public final class Judge {
     public static let panic = Shortcut([.control, .option, .command], "S")
     public static let feedbackKey = Shortcut([.control, .option, .command], "X")
+    public static let menuKey = Shortcut([.control, .option, .command], "M")
 
     public var config: Config
     public private(set) var score = Score()
@@ -57,6 +58,7 @@ public final class Judge {
             return Outcome(.swallow, .pauseChanged, [Record(t: t, kind: config.paused ? .paused : .resumed)])
         }
         if pressed == Judge.feedbackKey { return Outcome(.swallow, .feedback) }
+        if pressed == Judge.menuKey { return Outcome(.swallow, .openMenu) }
 
         // 2. Paused, or an exempt app: hands off.
         if config.paused { return Outcome(.allow) }

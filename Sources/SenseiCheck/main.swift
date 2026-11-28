@@ -270,6 +270,11 @@ do {
     for i in 0..<5 { last = k.judge(.key(code: KeyNames.delete, mods: [], isRepeat: false), at: t0 + Double(i) * 0.1, app: "com.apple.TextEdit") }
     check("T32 elsewhere still ⌥⌫", last.verdict.lesson?.headline == "⌥⌫")
 }
+do {
+    let (g, _, outs) = gate()
+    let dropped = g.handle(.keyDown, keyEvent(46, [.maskControl, .maskAlternate, .maskCommand]))
+    check("G11 ⌃⌥⌘M opens the menu", dropped && outs().first?.action == .openMenu)
+}
 
 // S1-S5: security-review regressions
 do {

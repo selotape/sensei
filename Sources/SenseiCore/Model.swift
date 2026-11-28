@@ -70,6 +70,7 @@ public enum Verdict: Equatable {
 public enum Action: Equatable {
     case none
     case pauseChanged   // paused flipped (panic key or breaker): refresh UI, save config
+    case openMenu       // ⌃⌥⌘M: show Sensei's menu at the mouse (the icon can hide behind the notch)
     case closeMenu      // a menu click was blocked: close the open menu
     case obeyed         // the pending lesson was done the right way: show a ✓
     case feedback       // ⌃⌥⌘X: write the feedback snapshot

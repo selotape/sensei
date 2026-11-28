@@ -27,10 +27,20 @@ final class StatusBar: NSObject, NSMenuDelegate {
 
     func setTitle(_ s: String) { item.button?.title = s }
 
+    /// ⌃⌥⌘M: the same menu, at the mouse. On a notched Mac with a full menu bar,
+    /// macOS hides overflow icons behind the notch, so the icon can't always be clicked.
+    func popUpAtMouse() {
+        menuNeedsUpdate(menu)
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
     // Rebuilt every time it opens, so it always shows the live config.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let c = config()
+        let head = NSMenuItem(title: "Sensei  (⌃⌥⌘M opens this menu)", action: nil, keyEquivalent: "")
+        head.isEnabled = false
+        menu.addItem(head)
         menu.addItem(ClosureItem(c.paused ? "Resume  (⌃⌥⌘S)" : "Pause  (⌃⌥⌘S)") { [weak self] in self?.onTogglePause() })
         menu.addItem(.separator())
         for rule in Rules.order {

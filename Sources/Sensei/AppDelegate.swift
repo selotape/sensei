@@ -153,6 +153,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if breakerTripped {
                     toast.show(headline: "⏸", detail: "Too many blocks in a minute: Sensei paused itself", color: .systemOrange, seconds: 4)
                 }
+            case .openMenu:
+                bar.popUpAtMouse()
             case .feedback:
                 writeFeedback()
             case .none:

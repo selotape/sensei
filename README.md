@@ -46,7 +46,7 @@ Everything lives in `~/Library/Application Support/Sensei/` (owner-only permissi
 
 - `config.json`: modes, thresholds, toast text, exempt apps. **Hot-reloaded within a second**, no rebuild needed. A missing key falls back to its default; out-of-range numbers are clamped; a file edit can't unpause Sensei; a broken file at launch starts it paused.
 - `log.jsonl`: one line per slow-way action or obeyed lesson: rule, mode, shortcut, time. No typed text and no window, tab or menu titles. Rotates at 2 MB.
-- `feedback.jsonl`: press **⌃⌥⌘X** right after Sensei gets something wrong. The line records what it saw: the clicked element's role and app id, the last few ⌘-shortcuts or navigation keys, the verdict. No titles, no typed text.
+- `feedback.jsonl`: press **⌃⌥⌘X; ⌃⌥⌘M opens the Sensei menu at the mouse** right after Sensei gets something wrong. The line records what it saw: the clicked element's role and app id, the last few ⌘-shortcuts or navigation keys, the verdict. No titles, no typed text.
 
 ```json
 {
