@@ -178,9 +178,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         modes: \(modes)
         events judged: \(outcomesSeen)
         last hint/block: \(lastOutcome)
+        clicks probed: \(gate.clicksProbed), last: \(lastClick())
         score today: obeyed \(judge.score.obeyed), slow \(judge.score.slow)
 
         """)
+    }
+
+    /// Roles only: what the last probed click hit, and how long the AX call took.
+    private func lastClick() -> String {
+        guard let h = gate.lastHit else { return "none" }
+        let kind: String
+        switch h.target {
+        case .menuItem(_, let sc): kind = "menuItem \(sc?.description ?? "(no shortcut)")"
+        case .dockApp: kind = "dockApp"
+        case .browserTab: kind = "browserTab"
+        case .other: kind = "other"
+        }
+        return "\(kind) role=\(h.role ?? "-") subrole=\(h.subrole ?? "-") app=\(h.bundleId ?? "-") \(String(format: "%.0f", gate.lastProbeMs))ms"
     }
 
     private func refreshTitle() {

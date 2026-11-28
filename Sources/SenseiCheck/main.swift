@@ -238,6 +238,27 @@ do {
     let hit = AXProbe.probe(CGPoint(x: 10, y: 10))
     check("G8", hit.target == .other || hit.role != nil)
 }
+do {
+    // Drag-select: press on the menu-bar title, release on an item.
+    var bar = AXProbe.Hit(pid: 777, bundleId: "com.apple.finder")
+    bar.role = "AXMenuBarItem"
+    var hits = [bar, menuHit]
+    var outs: [Outcome] = []
+    let g = Gate(judge: judge([.menuClick: .hint]), probe: { _ in hits.removeFirst() }, ownPid: 4242)
+    g.onOutcome = { outs.append($0) }
+    let down = g.handle(.leftMouseDown, mouse(.leftMouseDown))
+    let up = g.handle(.leftMouseUp, mouse(.leftMouseUp))
+    check("G9 drag-select is judged", !down && !up && outs.last?.verdict.lesson?.headline == "⇧⌘N" && g.clicksProbed == 2, "\(outs.map { $0.verdict.kind })")
+}
+do {
+    // A plain click on a menu-bar title (down+up on the title) judges nothing on the up.
+    var bar = AXProbe.Hit(pid: 777)
+    bar.role = "AXMenuBarItem"
+    let (g, _, outs) = gate([.menuClick: .block], hit: bar)
+    _ = g.handle(.leftMouseDown, mouse(.leftMouseDown))
+    let up = g.handle(.leftMouseUp, mouse(.leftMouseUp))
+    check("G10 title click untouched", !up && outs().count == 1)
+}
 
 // S1-S5: security-review regressions
 do {

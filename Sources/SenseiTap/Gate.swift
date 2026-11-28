@@ -16,7 +16,13 @@ public final class Gate {
 
     public static let clickRules: [RuleID] = [.menuClick, .dockClick, .browserTab]
     public private(set) var lastHit: AXProbe.Hit?
+    /// Diagnostics for status.txt (roles only, never titles).
+    public private(set) var clicksProbed = 0
+    public private(set) var lastProbeMs = 0.0
     private var swallowNextMouseUp = false
+    /// Press on a menu-bar title, drag, release on an item: the item never sees a
+    /// mouse-down, so the release is judged instead.
+    private var downOnMenuBar = false
 
     public init(judge: Judge,
                 probe: @escaping (CGPoint) -> AXProbe.Hit = { AXProbe.probe($0) },
@@ -38,13 +44,10 @@ public final class Gate {
 
         case .leftMouseDown:
             swallowNextMouseUp = false
-            // Skip the AX call (and its cost to every click) whenever it can't matter.
-            if judge.config.paused { return false }
-            if Gate.clickRules.allSatisfy({ judge.config.mode($0) == .off }) { return false }
-            if let app = frontApp(), judge.config.exemptBundleIds.contains(app) { return false }
-            let hit = probe(event.location)
-            lastHit = hit
+            downOnMenuBar = false
+            guard let hit = probeIfUseful(event.location) else { return false }
             if hit.pid == ownPid { return false }         // Sensei's own menu always works
+            downOnMenuBar = hit.role == "AXMenuBarItem"
             let drop = decide(judge.judge(.click(hit.target), at: clock(), app: hit.bundleId))
             swallowNextMouseUp = drop                     // a dropped down needs its up dropped too
             return drop
@@ -54,11 +57,28 @@ public final class Gate {
                 swallowNextMouseUp = false
                 return true
             }
-            return false
+            guard downOnMenuBar else { return false }
+            downOnMenuBar = false
+            guard let hit = probeIfUseful(event.location), hit.pid != ownPid,
+                  case .menuItem = hit.target else { return false }
+            return decide(judge.judge(.click(hit.target), at: clock(), app: hit.bundleId))
 
         default:
             return false
         }
+    }
+
+    /// Skips the AX call (and its cost to every click) whenever it can't matter.
+    private func probeIfUseful(_ p: CGPoint) -> AXProbe.Hit? {
+        if judge.config.paused { return nil }
+        if Gate.clickRules.allSatisfy({ judge.config.mode($0) == .off }) { return nil }
+        if let app = frontApp(), judge.config.exemptBundleIds.contains(app) { return nil }
+        let start = CFAbsoluteTimeGetCurrent()
+        let hit = probe(p)
+        lastProbeMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
+        clicksProbed += 1
+        lastHit = hit
+        return hit
     }
 
     private func decide(_ o: Outcome) -> Bool {

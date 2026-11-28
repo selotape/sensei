@@ -17,9 +17,9 @@ The first launch asks for **Accessibility** (System Settings → Privacy & Secur
 
 ### Signing and the permission
 
-`dev.sh` signs ad-hoc with the hardened runtime by default, so every rebuild asks for Accessibility again. That's the safe choice on a shared or family Mac: no new code inherits the grant silently.
+The first `./dev.sh` creates a local code-signing identity, "Sensei Dev", in your login keychain (`scripts/make-signing-cert.sh`). Every build is signed with it, so macOS treats each rebuild as the same app: you allow Accessibility once, and click "Always Allow" once when codesign asks for the key. Builds use the hardened runtime, so nothing can inject code into the app that holds the permission.
 
-On your own dev Mac you can keep the grant across rebuilds with a self-signed certificate (Keychain Access → Certificate Assistant → Create a Certificate… → Name `Sensei Dev`, Self Signed Root, Code Signing), then `SENSEI_SIGN_IDENTITY="Sensei Dev" ./dev.sh`. Never click "Always Allow" when codesign asks for the key. Anything signed with that cert gets the grant.
+Trade-off: anything signed with that identity and Sensei's bundle id inherits the permission. Only build from this repo. `./uninstall.sh` tells you how to remove the identity.
 
 **Corporate Macs:** an unnotarized app that watches all keys will likely trip endpoint security. Check with IT before running it.
 

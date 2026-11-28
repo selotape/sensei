@@ -12,6 +12,18 @@ jobs:
         run: swift run SenseiCheck
       - name: Build the app
         run: swift build -c release --product Sensei
+      - name: Stable signing survives a rebuild (same designated requirement)
+        run: |
+          export SENSEI_KEYCHAIN="$RUNNER_TEMP/sensei.keychain-db" SENSEI_NO_LAUNCH=1
+          security create-keychain -p ci "$SENSEI_KEYCHAIN"
+          security unlock-keychain -p ci "$SENSEI_KEYCHAIN"
+          security list-keychains -d user -s "$SENSEI_KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          ./dev.sh
+          codesign -dr - build/Sensei.app 2>&1 | grep designated | tee /tmp/dr1
+          codesign -dv build/Sensei.app 2>&1 | grep -E "flags|Authority|Identifier"
+          touch Sources/Sensei/main.swift && ./dev.sh
+          codesign -dr - build/Sensei.app 2>&1 | grep designated | tee /tmp/dr2
+          grep -q "certificate leaf" /tmp/dr1 && diff /tmp/dr1 /tmp/dr2 && echo "STABLE: grant survives rebuilds"
   e2e:
     # Real popup menu + real event tap + real clicks on the runner's GUI session.
     runs-on: macos-15

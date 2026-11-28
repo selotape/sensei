@@ -19,17 +19,18 @@ mkdir -p "$APP/Contents/MacOS"
 cp "$BIN" "$APP/Contents/MacOS/Sensei"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
-# --options runtime (hardened runtime) blocks code injection (DYLD_INSERT_LIBRARIES)
-# into the app that holds the Accessibility grant.
-# Default: ad-hoc signing, so every build needs a fresh grant (safest on a shared Mac).
-# Set SENSEI_SIGN_IDENTITY="Sensei Dev" to keep the grant across rebuilds (see README).
-IDENTITY="${SENSEI_SIGN_IDENTITY:--}"
-codesign --force --options runtime -s "$IDENTITY" "$APP"
+# Signing: one stable local identity ("Sensei Dev", created once by
+# scripts/make-signing-cert.sh) so the Accessibility grant survives rebuilds.
+# --options runtime (hardened runtime) blocks code injection into the app
+# that holds the grant. SENSEI_SIGN_IDENTITY=- forces ad-hoc (asks every build).
+IDENTITY="${SENSEI_SIGN_IDENTITY:-Sensei Dev}"
+if [[ "$IDENTITY" == "Sensei Dev" ]]; then
+  ./scripts/make-signing-cert.sh
+fi
+codesign --force --options runtime -s "$IDENTITY" ${SENSEI_KEYCHAIN:+--keychain "$SENSEI_KEYCHAIN"} "$APP"
 if [[ "$IDENTITY" == "-" ]]; then
-  # An ad-hoc build is a new identity to macOS: clear the stale grant so the
-  # permission prompt shows again instead of a switch that looks on but isn't.
   tccutil reset Accessibility dev.selotape.sensei >/dev/null 2>&1 || true
-  echo "== new build: allow Sensei in the Accessibility prompt that's about to appear"
+  echo "== ad-hoc build: allow Sensei in the Accessibility prompt"
 fi
 
 CONF_DIR="$HOME/Library/Application Support/Sensei"
@@ -40,6 +41,7 @@ if [[ "${1:-}" == "soft" ]]; then
   echo "== soft preset installed (hints only)"
 fi
 
+[[ "${SENSEI_NO_LAUNCH:-}" == 1 ]] && exit 0
 echo "== relaunch"
 pkill -f "Sensei.app/Contents/MacOS/Sensei" || true
 sleep 0.3
