@@ -15,6 +15,10 @@ The first launch asks for **Accessibility** (System Settings → Privacy & Secur
 
 **Panic key: ⌃⌥⌘S** pauses and resumes everything. If more than 20 blocks fire in a minute, Sensei also pauses itself.
 
+### Auto-update
+
+`./autoupdate.sh on` checks every 5 minutes. When main has a new commit whose CI passed, it pulls it and reinstalls (`./dev.sh`, so your config is kept). It skips the update if you have local edits. `./autoupdate.sh off` stops it, `./autoupdate.sh now` checks right away, and its log is `autoupdate.log` in the Sensei folder.
+
 ### Signing and the permission
 
 The first `./dev.sh` creates a local code-signing identity, "Sensei Dev", in your login keychain (`scripts/make-signing-cert.sh`). Every build is signed with it, so macOS treats each rebuild as the same app: you allow Accessibility once, and click "Always Allow" once when codesign asks for the key. Builds use the hardened runtime, so nothing can inject code into the app that holds the permission.

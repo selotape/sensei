@@ -11,6 +11,7 @@ D="$HOME/Library/Application Support/Sensei"
   echo; echo "== config.json"; cat "$D/config.json" 2>/dev/null
   echo; echo "== log.jsonl (last 15)"; tail -15 "$D/log.jsonl" 2>/dev/null || echo "(empty)"
   echo; echo "== feedback.jsonl (last 3)"; tail -3 "$D/feedback.jsonl" 2>/dev/null || echo "(empty)"
+  echo; echo "== autoupdate.log (last 8)"; tail -8 "$D/autoupdate.log" 2>/dev/null || echo "(off)"
   echo; echo "== signature"; codesign -dv build/Sensei.app 2>&1 | grep -E "Identifier|Signature|flags"
   echo; echo "== tccd (last 10 min)"
   log show --last 10m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS[c] "sensei"' 2>/dev/null | tail -12
