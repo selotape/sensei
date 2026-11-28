@@ -70,7 +70,7 @@ do {
     let j = judge([.menuClick: .block])
     _ = j.judge(newWindow, at: t0)
     let o = j.judge(key(45, [.shift, .command]), at: t0 + 11)
-    check("T13", o.records.isEmpty && j.score.obeyed == 0)
+    check("T13", !o.records.contains { $0.kind == .obeyed } && j.score.obeyed == 0)   // a late use still counts as "used"
 }
 
 // T14-T19: arrow spam
@@ -151,7 +151,9 @@ do {
 // T26-T27: config and records
 do {
     let c = try? JSONDecoder().decode(Config.self, from: Data("{}".utf8))
-    check("T26", c == Config.starter)
+    var expect = Config.starter
+    expect.escalateAfter = 0   // missing key = escalation off
+    check("T26", c == expect)
     let r = Record(t: t0, kind: .slow, rule: .menuClick, mode: .block, shortcut: "⇧⌘N", detail: "New Window")
     let back = try? JSONDecoder().decode(Record.self, from: JSONEncoder().encode(r))
     check("T27", back == r)
