@@ -127,14 +127,14 @@ public final class Judge {
             if mode == .off { continue }
             guard let hit = Rules.evaluate(rule, input, streak: streak, mode: mode, threshold: config.spamThreshold, app: app) else { continue }
             var lesson = applyText(hit.lesson)
-            let verdict: Verdict = mode == .block ? .block(lesson) : .hint(lesson)
-            if !hit.counts {
-                return Outcome(verdict, action, records)   // a later press in a blocked streak
+            if !hit.counts {   // a later press in a blocked streak
+                return Outcome(mode == .block ? .block(lesson) : .hint(lesson), action, records)
             }
             score.slow += 1
             let n = (misses[lesson.headline] ?? 0) + 1
             misses[lesson.headline] = n
             if n > 1 { lesson.detail += " · missed \(n)×" }
+            let verdict: Verdict = mode == .block ? .block(lesson) : .hint(lesson)
             records.append(Record(t: t, kind: .slow, rule: rule, mode: mode, shortcut: lesson.headline))   // no titles on disk
             if !lesson.expect.isEmpty { pending = (lesson, t + config.obeyWindow) }
             if mode == .block {
