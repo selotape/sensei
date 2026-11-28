@@ -19,14 +19,39 @@ public struct RuleHit: Equatable {
 public enum Rules {
     public static let order: [RuleID] = [.menuClick, .dockClick, .arrowSpam, .deleteSpam, .wordJumpSpam, .browserTab]
 
-    public static func evaluate(_ rule: RuleID, _ input: Input, streak: Streak, mode: Mode, threshold: Int) -> RuleHit? {
+    /// Terminals: the shell owns the line, so ⌥⌫ / ⌘⌫ / ⌘← don't work there.
+    /// They get shell (readline) lessons instead.
+    public static let terminals: Set<String> = [
+        "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty",
+        "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty", "co.zeit.hyper", "com.github.wez.wezterm",
+    ]
+
+    public static func evaluate(_ rule: RuleID, _ input: Input, streak: Streak, mode: Mode, threshold: Int,
+                                app: String? = nil) -> RuleHit? {
+        let term = app.map { terminals.contains($0) } ?? false
         switch rule {
         case .menuClick: return menuClick(input)
         case .dockClick: return dockClick(input)
         case .browserTab: return browserTab(input)
-        case .arrowSpam: return spam(input, streak, mode, threshold, codes: [KeyNames.left, KeyNames.right], mods: [], lesson: arrowLesson)
-        case .deleteSpam: return spam(input, streak, mode, threshold, codes: [KeyNames.delete], mods: [], lesson: { _ in deleteLesson })
-        case .wordJumpSpam: return spam(input, streak, mode, threshold, codes: [KeyNames.left, KeyNames.right], mods: [.option], lesson: wordJumpLesson)
+        case .arrowSpam: return spam(input, streak, mode, threshold, codes: [KeyNames.left, KeyNames.right], mods: [],
+                                     lesson: term ? shellLineLesson(.arrowSpam) : arrowLesson)
+        case .deleteSpam: return spam(input, streak, mode, threshold, codes: [KeyNames.delete], mods: [],
+                                      lesson: { _ in term ? shellDeleteLesson : deleteLesson })
+        case .wordJumpSpam: return spam(input, streak, mode, threshold, codes: [KeyNames.left, KeyNames.right], mods: [.option],
+                                        lesson: term ? shellLineLesson(.wordJumpSpam) : wordJumpLesson)
+        }
+    }
+
+    static let shellDeleteLesson = Lesson(rule: .deleteSpam, headline: "⌃W", detail: "Shell: delete a word. ⌃U deletes to line start",
+                                          expect: [Shortcut(.control, "W"), Shortcut(.control, "U")])
+
+    static func shellLineLesson(_ rule: RuleID) -> (Int) -> Lesson {
+        { code in
+            code == KeyNames.left
+                ? Lesson(rule: rule, headline: "⌃A", detail: "Shell: jump to line start (⌃E = end)",
+                         expect: [Shortcut(.control, "A"), Shortcut(.control, "E")])
+                : Lesson(rule: rule, headline: "⌃E", detail: "Shell: jump to line end (⌃A = start)",
+                         expect: [Shortcut(.control, "E"), Shortcut(.control, "A")])
         }
     }
 

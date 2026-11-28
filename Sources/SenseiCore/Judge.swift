@@ -102,7 +102,7 @@ public final class Judge {
         for rule in Rules.order {
             let mode = config.mode(rule)
             if mode == .off { continue }
-            guard let hit = Rules.evaluate(rule, input, streak: streak, mode: mode, threshold: config.spamThreshold) else { continue }
+            guard let hit = Rules.evaluate(rule, input, streak: streak, mode: mode, threshold: config.spamThreshold, app: app) else { continue }
             let lesson = applyText(hit.lesson)
             let verdict: Verdict = mode == .block ? .block(lesson) : .hint(lesson)
             if !hit.counts {

@@ -259,6 +259,17 @@ do {
     let up = g.handle(.leftMouseUp, mouse(.leftMouseUp))
     check("G10 title click untouched", !up && outs().count == 1)
 }
+do {
+    // Terminals get shell lessons: ⌥⌫ and ⌘⌫ don't work in a shell.
+    let j = judge([.deleteSpam: .hint])
+    var last = Outcome(.allow)
+    for i in 0..<5 { last = j.judge(.key(code: KeyNames.delete, mods: [], isRepeat: false), at: t0 + Double(i) * 0.1, app: "com.apple.Terminal") }
+    let ok = j.judge(.key(code: 13, mods: .control, isRepeat: false), at: t0 + 1, app: "com.apple.Terminal")
+    check("T31 terminal delete → ⌃W", last.verdict.lesson?.headline == "⌃W" && ok.action == .obeyed, "\(last.verdict.kind)")
+    let k = judge([.deleteSpam: .hint])
+    for i in 0..<5 { last = k.judge(.key(code: KeyNames.delete, mods: [], isRepeat: false), at: t0 + Double(i) * 0.1, app: "com.apple.TextEdit") }
+    check("T32 elsewhere still ⌥⌫", last.verdict.lesson?.headline == "⌥⌫")
+}
 
 // S1-S5: security-review regressions
 do {
