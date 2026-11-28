@@ -1,0 +1,12 @@
+name: ci
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift --version
+      - name: Self-test (SenseiCheck)
+        run: swift run SenseiCheck
+      - name: Build the app
+        run: swift build -c release --product Sensei

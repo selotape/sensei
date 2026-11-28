@@ -1,0 +1,67 @@
+import AppKit
+import SenseiCore
+
+/// The menu-bar item: score as the title, and a menu to pause and set rule modes.
+@MainActor
+final class StatusBar: NSObject, NSMenuDelegate {
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let menu = NSMenu()
+
+    var config: () -> Config = { .starter }
+    var onTogglePause: () -> Void = {}
+    var onSetMode: (RuleID, Mode) -> Void = { _, _ in }
+    var onOpenFolder: () -> Void = {}
+    var onFeedback: () -> Void = {}
+
+    static let ruleNames: [RuleID: String] = [
+        .menuClick: "Menu clicks", .dockClick: "Dock clicks", .arrowSpam: "Arrow spam (←→)",
+        .deleteSpam: "Delete spam (⌫)", .wordJumpSpam: "Word-jump spam (⌥←→)", .browserTab: "Browser tab clicks",
+    ]
+
+    override init() {
+        super.init()
+        menu.delegate = self
+        item.menu = menu
+        setTitle("Sensei")
+    }
+
+    func setTitle(_ s: String) { item.button?.title = s }
+
+    // Rebuilt every time it opens, so it always shows the live config.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let c = config()
+        menu.addItem(ClosureItem(c.paused ? "Resume  (⌃⌥⌘S)" : "Pause  (⌃⌥⌘S)") { [weak self] in self?.onTogglePause() })
+        menu.addItem(.separator())
+        for rule in Rules.order {
+            let sub = NSMenu()
+            for mode in Mode.allCases {
+                let mi = ClosureItem(mode.rawValue.capitalized) { [weak self] in self?.onSetMode(rule, mode) }
+                mi.state = c.mode(rule) == mode ? .on : .off
+                sub.addItem(mi)
+            }
+            let parent = NSMenuItem(title: "\(StatusBar.ruleNames[rule] ?? rule.rawValue): \(c.mode(rule).rawValue)", action: nil, keyEquivalent: "")
+            parent.submenu = sub
+            menu.addItem(parent)
+        }
+        menu.addItem(.separator())
+        menu.addItem(ClosureItem("Open config and log folder") { [weak self] in self?.onOpenFolder() })
+        menu.addItem(ClosureItem("Feedback on last event  (⌃⌥⌘X)") { [weak self] in self?.onFeedback() })
+        menu.addItem(ClosureItem("Quit Sensei") { NSApp.terminate(nil) })
+    }
+}
+
+/// An NSMenuItem that runs a closure. No key equivalents on purpose.
+final class ClosureItem: NSMenuItem {
+    private let fn: () -> Void
+
+    init(_ title: String, _ fn: @escaping () -> Void) {
+        self.fn = fn
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func fire() { fn() }
+}
