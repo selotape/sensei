@@ -7,6 +7,13 @@ final class Store {
     var configURL: URL { dir.appendingPathComponent("config.json") }
     var logURL: URL { dir.appendingPathComponent("log.jsonl") }
     var feedbackURL: URL { dir.appendingPathComponent("feedback.jsonl") }
+    var statusURL: URL { dir.appendingPathComponent("status.txt") }
+
+    /// Plain-text health report for debugging: `cat status.txt`.
+    func writeStatus(_ text: String) {
+        try? text.write(to: statusURL, atomically: true, encoding: .utf8)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: statusURL.path)
+    }
 
     private let queue = DispatchQueue(label: "sensei.store")   // log writes never block the tap
     private var lastConfigMTime: Date?

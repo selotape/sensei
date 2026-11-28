@@ -16,7 +16,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var configError = false
     private var tapStopped = false
     private var breakerTripped = false
-    private let myPid = ProcessInfo.processInfo.processIdentifier
+    private var tapRunning = false
+    private var outcomesSeen = 0
+    private var lastOutcome = "none"
+    private let launchedAt = Date()
 
     private var now: Double { Date().timeIntervalSince1970 }
 
@@ -48,6 +51,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         bar.onFeedback = { [unowned self] in self.writeFeedback() }
 
         store.watchConfig { [weak self] in self?.reloadConfig() }
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.writeStatus() }
+        }
         waitForPermission()
     }
 
@@ -114,6 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if t.start() {
             tap = t
+            tapRunning = true
             refreshTitle()
         } else {
             bar.setTitle("🥋 ⚠︎ tap")
@@ -124,6 +131,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Writes the log right away (background queue); UI work goes after the callback returns.
     private func apply(_ o: Outcome) {
+        outcomesSeen += 1
+        if o.verdict != .allow { lastOutcome = "\(o.verdict.kind) at \(Date())" }
         if !o.records.isEmpty { store.append(o.records) }
         if o.records.contains(where: { $0.kind == .breaker }) { breakerTripped = true }
         DispatchQueue.main.async { [self] in
@@ -154,6 +163,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: UI
+
+    private func writeStatus() {
+        let c = judge.config
+        let modes = RuleID.allCases.map { "\($0.rawValue)=\(c.mode($0).rawValue)" }.joined(separator: " ")
+        store.writeStatus("""
+        Sensei status, updated \(Date())
+        build: \(Bundle.main.bundlePath)
+        launched: \(launchedAt)
+        accessibility trusted: \(AXIsProcessTrusted())
+        event tap running: \(tapRunning)\(tapStopped ? " (gave up: too slow)" : "")
+        paused: \(c.paused)\(breakerTripped ? " (breaker)" : "")
+        config error: \(configError)
+        modes: \(modes)
+        events judged: \(outcomesSeen)
+        last hint/block: \(lastOutcome)
+        score today: obeyed \(judge.score.obeyed), slow \(judge.score.slow)
+
+        """)
+    }
 
     private func refreshTitle() {
         if tapStopped {
