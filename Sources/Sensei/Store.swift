@@ -111,6 +111,21 @@ final class Store {
         }
     }
 
+    /// All-time misses per shortcut, from the log (current and previous file).
+    func allMisses() -> [String: Int] {
+        var m: [String: Int] = [:]
+        let dec = JSONDecoder()
+        for url in [dir.appendingPathComponent("log.1.jsonl"), logURL] {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            for line in text.split(separator: "\n") {
+                guard let r = try? dec.decode(Record.self, from: Data(line.utf8)), r.kind == .slow,
+                      let s = r.shortcut else { continue }
+                m[s, default: 0] += 1
+            }
+        }
+        return m
+    }
+
     /// Today's score from the log, so a relaunch doesn't zero it.
     func todayScore(now: Double) -> Score {
         guard let text = try? String(contentsOf: logURL, encoding: .utf8) else { return Score() }

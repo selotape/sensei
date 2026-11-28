@@ -15,6 +15,8 @@ The first launch asks for **Accessibility** (System Settings → Privacy & Secur
 
 **Panic key: ⌃⌥⌘S** pauses and resumes everything. If more than 20 blocks fire in a minute, Sensei also pauses itself.
 
+**Menu key: ⌃⌥⌘M** opens the Sensei menu at the mouse (handy when the menu-bar icon hides behind the notch). It shows your most-missed shortcuts. Each toast says how many times you have missed that shortcut, and a menu item with no shortcut clicked 3 times gets a "Give it a shortcut?" suggestion.
+
 ### Auto-update
 
 `./autoupdate.sh on` checks every 5 minutes. When main has a new commit whose CI passed, it pulls it and reinstalls (`./dev.sh`, so your config is kept). It skips the update if you have local edits. `./autoupdate.sh off` stops it, `./autoupdate.sh now` checks right away, and its log is `autoupdate.log` in the Sensei folder.
@@ -45,8 +47,9 @@ Change a mode from the menu-bar item. **Hint** shows a toast and lets the action
 Everything lives in `~/Library/Application Support/Sensei/` (owner-only permissions):
 
 - `config.json`: modes, thresholds, toast text, exempt apps. **Hot-reloaded within a second**, no rebuild needed. A missing key falls back to its default; out-of-range numbers are clamped; a file edit can't unpause Sensei; a broken file at launch starts it paused.
+- Menu titles are read only to show them on the toast and to count clicks on items with no shortcut (after 3, Sensei suggests giving it one). The counts live in memory only.
 - `log.jsonl`: one line per slow-way action or obeyed lesson: rule, mode, shortcut, time. No typed text and no window, tab or menu titles. Rotates at 2 MB.
-- `feedback.jsonl`: press **⌃⌥⌘X; ⌃⌥⌘M opens the Sensei menu at the mouse** right after Sensei gets something wrong. The line records what it saw: the clicked element's role and app id, the last few ⌘-shortcuts or navigation keys, the verdict. No titles, no typed text.
+- `feedback.jsonl`: press **⌃⌥⌘X** right after Sensei gets something wrong. The line records what it saw: the clicked element's role and app id, the last few ⌘-shortcuts or navigation keys, the verdict. No titles, no typed text.
 
 ```json
 {

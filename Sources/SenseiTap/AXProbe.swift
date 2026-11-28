@@ -58,8 +58,9 @@ public enum AXProbe {
                     glyph: int(el, kAXMenuItemCmdGlyphAttribute),
                     virtualKey: int(el, kAXMenuItemCmdVirtualKeyAttribute),
                     axModifiers: int(el, kAXMenuItemCmdModifiersAttribute) ?? 0)
-                // Only read the title when there's something to teach.
-                let title = shortcut == nil ? "" : (string(el, kAXTitleAttribute) ?? "")
+                // The title feeds the toast (and, for items with no shortcut, an in-memory
+                // click count that proposes one). It is never written to disk.
+                let title = string(el, kAXTitleAttribute) ?? ""
                 hit.target = .menuItem(title: title, shortcut: shortcut)
                 return hit
             }

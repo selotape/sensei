@@ -275,6 +275,26 @@ do {
     let dropped = g.handle(.keyDown, keyEvent(46, [.maskControl, .maskAlternate, .maskCommand]))
     check("G11 ⌃⌥⌘M opens the menu", dropped && outs().first?.action == .openMenu)
 }
+do {
+    // Miss counter, like Key Promoter X: the toast says how often you've missed it.
+    let j = judge([.menuClick: .hint])
+    let item = Input.click(.menuItem(title: "New Window", shortcut: Shortcut([.shift, .command], "N")))
+    let a = j.judge(item, at: t0, app: "com.google.Chrome")
+    let b = j.judge(item, at: t0 + 1, app: "com.google.Chrome")
+    check("T33 missed n×", a.verdict.lesson?.detail.contains("missed") == false
+          && b.verdict.lesson?.detail.hasSuffix("missed 2×") == true && j.misses["⇧⌘N"] == 2
+          && b.records.first?.shortcut == "⇧⌘N", "\(b.verdict.kind)")
+}
+do {
+    // A shortcut-less item clicked 3 times: propose one. A hint even in Block mode, no score.
+    let j = judge([.menuClick: .block])
+    let item = Input.click(.menuItem(title: "Show Sidebar", shortcut: nil))
+    let outs = (0..<4).map { j.judge(item, at: t0 + Double($0), app: "com.apple.finder") }
+    let third = outs[2].verdict
+    check("T34 propose a shortcut", outs[0].verdict == .allow && outs[1].verdict == .allow && !third.drops
+          && third.lesson?.headline == "Give it a shortcut?" && outs[3].verdict == .allow
+          && j.score.slow == 0 && outs.allSatisfy { $0.records.isEmpty }, "\(third.kind)")
+}
 
 // S1-S5: security-review regressions
 do {

@@ -12,6 +12,7 @@ final class StatusBar: NSObject, NSMenuDelegate {
     var onSetMode: (RuleID, Mode) -> Void = { _, _ in }
     var onOpenFolder: () -> Void = {}
     var onFeedback: () -> Void = {}
+    var misses: () -> [String: Int] = { [:] }
 
     static let ruleNames: [RuleID: String] = [
         .menuClick: "Menu clicks", .dockClick: "Dock clicks", .arrowSpam: "Arrow spam (←→)",
@@ -54,6 +55,18 @@ final class StatusBar: NSObject, NSMenuDelegate {
             parent.submenu = sub
             menu.addItem(parent)
         }
+        menu.addItem(.separator())
+        let top = misses().sorted { $0.value > $1.value }.prefix(8)
+        let most = NSMenuItem(title: "Most missed shortcuts", action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        if top.isEmpty { sub.addItem(NSMenuItem(title: "None yet", action: nil, keyEquivalent: "")) }
+        for (shortcut, n) in top {
+            let mi = NSMenuItem(title: "\(shortcut)   missed \(n)×", action: nil, keyEquivalent: "")
+            mi.isEnabled = false
+            sub.addItem(mi)
+        }
+        most.submenu = sub
+        menu.addItem(most)
         menu.addItem(.separator())
         menu.addItem(ClosureItem("Open config and log folder") { [weak self] in self?.onOpenFolder() })
         menu.addItem(ClosureItem("Feedback on last event  (⌃⌥⌘X)") { [weak self] in self?.onFeedback() })

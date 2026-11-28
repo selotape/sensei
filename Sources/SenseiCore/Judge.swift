@@ -14,6 +14,11 @@ public final class Judge {
     /// Last few inputs as plain names (never typed text), for the feedback snapshot.
     public private(set) var recent: [String] = []
     public private(set) var lastVerdict: Verdict = .allow
+    /// All-time misses per shortcut ("⇧⌘N": 7), shown on the toast and in the menu.
+    public private(set) var misses: [String: Int] = [:]
+    /// Clicks on menu items that have no shortcut, per app + title. Memory only, never stored.
+    private var noShortcutClicks: [String: Int] = [:]
+    public static let proposeAfter = 3
 
     private var scoreDay: String?
     private var blockTimes: [Double] = []
@@ -28,6 +33,9 @@ public final class Judge {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: t))
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
+
+    /// Seeds the all-time miss counts from the log at launch.
+    public func seedMisses(_ m: [String: Int]) { misses = m }
 
     /// Seeds today's score from the log at launch.
     public func seed(_ s: Score, at t: Double) {
@@ -100,22 +108,38 @@ public final class Judge {
             streak = Streak()
         }
 
-        // 6. Rules, in order. First hit wins.
+        // 6. A menu item with no shortcut, clicked again and again: propose making one.
+        if case .click(.menuItem(let title, nil)) = input, config.mode(.menuClick) != .off, !title.isEmpty {
+            let key = (app ?? "") + "\u{1}" + title
+            noShortcutClicks[key, default: 0] += 1
+            if noShortcutClicks[key] == Judge.proposeAfter {
+                let short = title.count > 28 ? String(title.prefix(27)) + "…" : title
+                let l = Lesson(rule: .menuClick, headline: "Give it a shortcut?",
+                               detail: "“\(short)” has none. Keyboard → App Shortcuts → +", expect: [])
+                return Outcome(.hint(l), action, records)   // a suggestion: never blocks, never scores
+            }
+            return Outcome(.allow, action, records)
+        }
+
+        // 7. Rules, in order. First hit wins.
         for rule in Rules.order {
             let mode = config.mode(rule)
             if mode == .off { continue }
             guard let hit = Rules.evaluate(rule, input, streak: streak, mode: mode, threshold: config.spamThreshold, app: app) else { continue }
-            let lesson = applyText(hit.lesson)
+            var lesson = applyText(hit.lesson)
             let verdict: Verdict = mode == .block ? .block(lesson) : .hint(lesson)
             if !hit.counts {
                 return Outcome(verdict, action, records)   // a later press in a blocked streak
             }
             score.slow += 1
+            let n = (misses[lesson.headline] ?? 0) + 1
+            misses[lesson.headline] = n
+            if n > 1 { lesson.detail += " · missed \(n)×" }
             records.append(Record(t: t, kind: .slow, rule: rule, mode: mode, shortcut: lesson.headline))   // no titles on disk
             if !lesson.expect.isEmpty { pending = (lesson, t + config.obeyWindow) }
             if mode == .block {
                 action = rule == .menuClick ? .closeMenu : action
-                // 7. Circuit breaker: too many blocks, too fast = probably a bug. Stand down.
+                // 8. Circuit breaker: too many blocks, too fast = probably a bug. Stand down.
                 blockTimes.append(t)
                 blockTimes.removeAll { t - $0 > config.breakerWindow }
                 if blockTimes.count > config.breakerBlocks {

@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         loadOrCreateConfig()
         judge.seed(store.todayScore(now: now), at: now)
+        judge.seedMisses(store.allMisses())
 
         frontApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -36,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         bar.config = { [unowned self] in self.judge.config }
+        bar.misses = { [unowned self] in self.judge.misses }
         bar.onTogglePause = { [unowned self] in
             self.judge.config.paused.toggle()
             self.breakerTripped = false
