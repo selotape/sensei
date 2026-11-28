@@ -43,7 +43,10 @@ public struct Shortcut: Hashable, Codable, CustomStringConvertible {
         if axModifiers & (1 << 2) != 0 { mods.insert(.control) }
 
         var key: String?
-        if let c = char, !c.isEmpty, c.unicodeScalars.allSatisfy({ $0.value >= 0x20 && $0.value != 0x7F }) {
+        if let c = char, c.unicodeScalars.count == 1, let fk = KeyNames.functionChars[c.unicodeScalars.first!.value] {
+            key = fk
+        } else if let c = char, !c.isEmpty,
+                  c.unicodeScalars.allSatisfy({ $0.value >= 0x20 && $0.value != 0x7F && !(0xE000...0xF8FF).contains($0.value) }) {
             if let base = KeyNames.shiftedSymbols[c] {
                 key = base
                 mods.insert(.shift)

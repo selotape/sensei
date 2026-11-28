@@ -33,6 +33,8 @@ check("T2", Shortcut.fromAXMenu(char: "N", glyph: nil, virtualKey: nil, axModifi
 check("T3", Shortcut.fromAXMenu(char: "N", glyph: nil, virtualKey: nil, axModifiers: 8) == nil)
 check("T4", Shortcut.fromAXMenu(char: "?", glyph: nil, virtualKey: nil, axModifiers: 0)?.description == "⇧⌘/")
 check("T5", Shortcut.fromAXMenu(char: "", glyph: 0x64, virtualKey: nil, axModifiers: 2)?.description == "⌥⌘←")
+check("T29 function-key char", Shortcut.fromAXMenu(char: "\u{F702}", glyph: nil, virtualKey: nil, axModifiers: 0)?.description == "⌘←")
+check("T30 unknown private-use char falls back", Shortcut.fromAXMenu(char: "\u{F8FF}", glyph: 0x65, virtualKey: nil, axModifiers: 0)?.description == "⌘→")
 check("T6", Shortcut.fromAXMenu(char: nil, glyph: nil, virtualKey: nil, axModifiers: 0) == nil)
 
 // T7-T8: names

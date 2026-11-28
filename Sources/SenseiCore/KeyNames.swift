@@ -38,5 +38,17 @@ public enum KeyNames {
         "^": "6", "&": "7", "*": "8", "(": "9", ")": "0",
     ]
 
+    /// AppKit's private-use "function key" characters (NSLeftArrowFunctionKey = U+F702 etc.).
+    /// AX reports these as the menu's CmdChar for arrow, F-key, Home/End shortcuts.
+    /// Found by the end-to-end test: ⌘← showed up as a bare "⌘".
+    public static let functionChars: [UInt32: String] = {
+        var m: [UInt32: String] = [
+            0xF700: "↑", 0xF701: "↓", 0xF702: "←", 0xF703: "→",
+            0xF728: "⌦", 0xF729: "Home", 0xF72B: "End", 0xF72C: "PgUp", 0xF72D: "PgDn",
+        ]
+        for i in 0..<12 { m[0xF704 + UInt32(i)] = "F\(i + 1)" }
+        return m
+    }()
+
     public static func name(_ code: Int) -> String { codes[code] ?? "key\(code)" }
 }
