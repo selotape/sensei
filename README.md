@@ -9,7 +9,7 @@ git clone https://github.com/selotape/sensei && cd sensei
 ./dev.sh          # self-test, build, sign, launch
 ```
 
-Gentle start (hints only, nothing blocked): `./dev.sh soft`. Quit from the menu-bar item → Quit Sensei. Remove everything: `./uninstall.sh`.
+Gentle start (hints only, nothing blocked): `./dev.sh soft`. Something wrong? `./report.sh` copies a debug report to the clipboard. Quit from the menu-bar item → Quit Sensei. Remove everything: `./uninstall.sh`.
 
 The first launch asks for **Accessibility** (System Settings → Privacy & Security → Accessibility → Sensei on). If the menu bar says `tap failed`, also turn on **Input Monitoring** for Sensei.
 
