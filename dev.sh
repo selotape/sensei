@@ -25,6 +25,12 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 # Set SENSEI_SIGN_IDENTITY="Sensei Dev" to keep the grant across rebuilds (see README).
 IDENTITY="${SENSEI_SIGN_IDENTITY:--}"
 codesign --force --options runtime -s "$IDENTITY" "$APP"
+if [[ "$IDENTITY" == "-" ]]; then
+  # An ad-hoc build is a new identity to macOS: clear the stale grant so the
+  # permission prompt shows again instead of a switch that looks on but isn't.
+  tccutil reset Accessibility dev.selotape.sensei >/dev/null 2>&1 || true
+  echo "== new build: allow Sensei in the Accessibility prompt that's about to appear"
+fi
 
 CONF_DIR="$HOME/Library/Application Support/Sensei"
 if [[ "${1:-}" == "soft" ]]; then
