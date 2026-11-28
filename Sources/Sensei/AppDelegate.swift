@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import SenseiCore
+import SenseiTap
 
 /// Wires the pieces: EventTap -> (AXProbe) -> Judge -> Toast / StatusBar / Store.
 @MainActor
@@ -8,11 +9,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let store = Store()
     private let toast = Toast()
     private let bar = StatusBar()
-    private var judge = Judge(config: .starter)
+    private let judge = Judge(config: .starter)
+    private lazy var gate = Gate(judge: judge, frontApp: { [unowned self] in self.frontApp })
     private var tap: EventTap?
-    private var swallowNextMouseUp = false
     private var frontApp: String?
-    private var lastHit: AXProbe.Hit?
     private var configError = false
     private var breakerTripped = false
     private let myPid = ProcessInfo.processInfo.processIdentifier
@@ -94,8 +94,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func startTap() {
         // The tap's run-loop source is on the main run loop, so the callback is on main.
+        gate.onOutcome = { [unowned self] o in MainActor.assumeIsolated { self.apply(o) } }
         let t = EventTap { [unowned self] type, event in
-            MainActor.assumeIsolated { self.handle(type, event) }
+            MainActor.assumeIsolated { self.gate.handle(type, event) }
         }
         if t.start() {
             tap = t
@@ -105,37 +106,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // MARK: the hot path (runs inside the tap callback: keep it fast)
-
-    private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
-        switch type {
-        case .keyDown:
-            return apply(judge.judge(EventTap.decodeKey(event), at: now, app: frontApp))
-
-        case .leftMouseDown:
-            swallowNextMouseUp = false
-            if judge.config.paused { return false }      // skip the AX call entirely
-            let hit = AXProbe.probe(event.location)
-            lastHit = hit
-            if hit.pid == myPid { return false }          // Sensei's own menu always works
-            let drop = apply(judge.judge(.click(hit.target), at: now, app: hit.bundleId))
-            swallowNextMouseUp = drop
-            return drop
-
-        case .leftMouseUp:
-            if swallowNextMouseUp {
-                swallowNextMouseUp = false
-                return true
-            }
-            return false
-
-        default:
-            return false
-        }
-    }
+    // MARK: outcomes (called by the Gate inside the tap callback: keep it fast)
 
     /// Writes the log right away (background queue); UI work goes after the callback returns.
-    private func apply(_ o: Outcome) -> Bool {
+    private func apply(_ o: Outcome) {
         if !o.records.isEmpty { store.append(o.records) }
         if o.records.contains(where: { $0.kind == .breaker }) { breakerTripped = true }
         DispatchQueue.main.async { [self] in
@@ -163,7 +137,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             refreshTitle()
         }
-        return o.verdict.drops
     }
 
     // MARK: UI
@@ -188,7 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "paused": judge.config.paused,
             "modes": Dictionary(uniqueKeysWithValues: RuleID.allCases.map { ($0.rawValue, judge.config.mode($0).rawValue) }),
         ]
-        if let h = lastHit {
+        if let h = gate.lastHit {
             snap["click"] = [
                 "target": String(describing: h.target),
                 "role": h.role ?? "", "subrole": h.subrole ?? "", "title": h.title ?? "",

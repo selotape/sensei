@@ -1,5 +1,7 @@
 import Foundation
+import CoreGraphics
 import SenseiCore
+import SenseiTap
 
 // Self-test for SenseiCore. Run: swift run SenseiCheck
 // Case ids T1..T28 match the "Tests and acceptance" table in DESIGN.md.
@@ -169,6 +171,70 @@ do {
     check("X2", j.judge(newWindow, at: t0, app: "com.google.Chrome").verdict.lesson?.detail == "Keys, not clicks")
     _ = j.judge(key(0), at: t0 + 1)
     check("X3", j.recent.last == "key")
+}
+
+
+// G1-G8: the Gate with synthetic CGEvents (no permissions needed) and a fake prober
+func keyEvent(_ code: Int, _ flags: CGEventFlags = []) -> CGEvent {
+    let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true)!
+    e.flags = flags
+    return e
+}
+func mouse(_ type: CGEventType, _ p: CGPoint = CGPoint(x: 100, y: 100)) -> CGEvent {
+    CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)!
+}
+func gate(_ modes: [RuleID: Mode] = [:], hit: AXProbe.Hit = AXProbe.Hit(), clockStep: Double = 0.1) -> (Gate, () -> Int, () -> [Outcome]) {
+    var probes = 0, outcomes: [Outcome] = [], t = t0
+    let g = Gate(judge: judge(modes), probe: { _ in probes += 1; return hit },
+                 clock: { t += clockStep; return t }, ownPid: 4242)
+    g.onOutcome = { outcomes.append($0) }
+    return (g, { probes }, { outcomes })
+}
+let menuHit = AXProbe.Hit(target: .menuItem(title: "New Window", shortcut: Shortcut([.shift, .command], "N")), pid: 777, bundleId: "com.google.Chrome")
+do {
+    let (g, _, _) = gate([.arrowSpam: .block])
+    let drops = (0..<6).map { _ in g.handle(.keyDown, keyEvent(KeyNames.left)) }
+    check("G1", drops == [false, false, false, false, true, true], "\(drops)")
+}
+do {
+    let a = EventTap.decodeKey(keyEvent(KeyNames.left, [.maskAlternate, .maskNumericPad, .maskSecondaryFn]))
+    let b = EventTap.decodeKey(keyEvent(KeyNames.left, [.maskNumericPad, .maskSecondaryFn]))
+    check("G2", a == .key(code: 123, mods: .option, isRepeat: false) && b == .key(code: 123, mods: [], isRepeat: false), "\(a) \(b)")
+}
+do {
+    let (g, _, outs) = gate([.menuClick: .block], hit: menuHit)
+    let down = g.handle(.leftMouseDown, mouse(.leftMouseDown))
+    let up = g.handle(.leftMouseUp, mouse(.leftMouseUp))
+    let laterUp = g.handle(.leftMouseUp, mouse(.leftMouseUp))
+    check("G3", down && up && !laterUp && outs().first?.action == .closeMenu, "\(down) \(up) \(laterUp)")
+}
+do {
+    var own = menuHit
+    own.pid = 4242
+    let (g, _, outs) = gate([.menuClick: .block], hit: own)
+    check("G4", !g.handle(.leftMouseDown, mouse(.leftMouseDown)) && outs().isEmpty)
+}
+do {
+    let (g, probes, _) = gate([.menuClick: .block], hit: menuHit)
+    _ = g.handle(.keyDown, keyEvent(1, [.maskControl, .maskAlternate, .maskCommand]))   // panic: pause
+    let dropped = g.handle(.leftMouseDown, mouse(.leftMouseDown))
+    check("G5", !dropped && probes() == 0 && g.judge.config.paused)
+}
+do {
+    let (g, _, outs) = gate([.menuClick: .hint], hit: menuHit)
+    let down = g.handle(.leftMouseDown, mouse(.leftMouseDown))
+    let up = g.handle(.leftMouseUp, mouse(.leftMouseUp))
+    check("G6", !down && !up && outs().first?.verdict.lesson?.headline == "⇧⌘N")
+}
+do {
+    let (g, _, outs) = gate()
+    let dropped = g.handle(.keyDown, keyEvent(7, [.maskControl, .maskAlternate, .maskCommand]))
+    check("G7", dropped && outs().first?.action == .feedback)
+}
+do {
+    // Real AX call with no Accessibility grant: must degrade to .other, never crash.
+    let hit = AXProbe.probe(CGPoint(x: 10, y: 10))
+    check("G8", hit.target == .other || hit.role != nil)
 }
 
 print("\(passed)/\(passed + failed) passed")

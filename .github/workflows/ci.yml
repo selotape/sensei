@@ -10,3 +10,19 @@ jobs:
         run: swift run SenseiCheck
       - name: Build the app
         run: swift build -c release --product Sensei
+  e2e:
+    # Real popup menu + real event tap + real clicks on the runner's GUI session.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build --product SenseiE2E && swift build --product MenuTarget
+      - name: Grant Accessibility (CI runner only)
+        run: ./scripts/ci-grant-tcc.sh "$PWD/.build/debug/SenseiE2E" "$PWD/.build/debug/MenuTarget"
+      - name: End-to-end test
+        run: .build/debug/SenseiE2E "$PWD/.build/debug/MenuTarget" /tmp/sensei-e2e.log
+      - name: Screenshot on failure
+        if: failure()
+        run: screencapture -x /tmp/e2e.png || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: e2e-screenshot, path: /tmp/e2e.png }

@@ -3,17 +3,22 @@ import ApplicationServices
 import SenseiCore
 
 /// Asks the Accessibility API what is under a screen point.
-enum AXProbe {
-    struct Hit {
-        var target: Target = .other
-        var pid: pid_t = 0
-        var bundleId: String?
-        var role: String?
-        var subrole: String?
-        var title: String?
+public enum AXProbe {
+    public struct Hit {
+        public var target: Target = .other
+        public var pid: pid_t = 0
+        public var bundleId: String?
+        public var role: String?
+        public var subrole: String?
+        public var title: String?
+        public init(target: Target = .other, pid: pid_t = 0, bundleId: String? = nil) {
+            self.target = target
+            self.pid = pid
+            self.bundleId = bundleId
+        }
     }
 
-    static let browsers: Set<String> = ["com.google.Chrome", "com.apple.Safari"]
+    public static let browsers: Set<String> = ["com.google.Chrome", "com.apple.Safari"]
 
     private static let system: AXUIElement = {
         let s = AXUIElementCreateSystemWide()
@@ -22,7 +27,7 @@ enum AXProbe {
     }()
 
     /// `point` is in global top-left coordinates, the same space CGEvent.location uses.
-    static func probe(_ point: CGPoint) -> Hit {
+    public static func probe(_ point: CGPoint) -> Hit {
         var raw: AXUIElement?
         guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &raw) == .success,
               var el = raw else { return Hit() }
