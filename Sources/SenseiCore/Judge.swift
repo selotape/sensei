@@ -16,6 +16,11 @@ public final class Judge {
     public private(set) var lastVerdict: Verdict = .allow
     /// All-time misses per shortcut ("⇧⌘N": 7), shown on the toast and in the menu.
     public private(set) var misses: [String: Int] = [:]
+    /// Per shortcut: misses in a row (escalation) and uses in a row (graduation).
+    public private(set) var missStreak: [String: Int] = [:]
+    public private(set) var useStreak: [String: Int] = [:]
+    /// The last lesson taught, for "Mute this".
+    public private(set) var lastLesson: String?
     /// Clicks on menu items that have no shortcut, per app + title. Memory only, never stored.
     private var noShortcutClicks: [String: Int] = [:]
     public static let proposeAfter = 3
@@ -34,8 +39,35 @@ public final class Judge {
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
-    /// Seeds the all-time miss counts from the log at launch.
-    public func seedMisses(_ m: [String: Int]) { misses = m }
+    /// Rebuilds misses and streaks from the log at launch (records in time order).
+    public func seedHistory(_ records: [Record]) {
+        for r in records {
+            guard let s = r.shortcut else { continue }
+            switch r.kind {
+            case .slow: noteMiss(s)
+            case .obeyed, .used: noteUse(s)
+            default: break
+            }
+        }
+    }
+
+    public func isGraduated(_ s: String) -> Bool {
+        config.graduateAfter > 0 && (useStreak[s] ?? 0) >= config.graduateAfter
+    }
+
+    private func noteMiss(_ s: String) {
+        misses[s, default: 0] += 1
+        missStreak[s, default: 0] += 1
+        useStreak[s] = 0
+    }
+
+    /// True when this use just graduated the shortcut.
+    @discardableResult
+    private func noteUse(_ s: String) -> Bool {
+        missStreak[s] = 0
+        useStreak[s, default: 0] += 1
+        return config.graduateAfter > 0 && useStreak[s] == config.graduateAfter
+    }
 
     /// Seeds today's score from the log at launch.
     public func seed(_ s: Score, at t: Double) {
@@ -91,9 +123,15 @@ public final class Judge {
             } else if p.lesson.expect.contains(s) {
                 score.obeyed += 1
                 records.append(Record(t: t, kind: .obeyed, rule: p.lesson.rule, shortcut: s.description))
+                missStreak[p.lesson.headline] = 0   // ⌘← obeys a ⌥← lesson too
                 pending = nil
-                action = .obeyed
+                action = noteUse(s.description) ? .graduated(s.description) : .obeyed
             }
+        }
+        // Any use of a shortcut Sensei has taught counts toward graduating it.
+        if action == .none, let s = pressed, misses[s.description] != nil {
+            records.append(Record(t: t, kind: .used, shortcut: s.description))
+            if noteUse(s.description) { action = .graduated(s.description) }
         }
 
         // 5. Track the streak of identical presses.
@@ -123,19 +161,28 @@ public final class Judge {
 
         // 7. Rules, in order. First hit wins.
         for rule in Rules.order {
-            let mode = config.mode(rule)
-            if mode == .off { continue }
-            guard let hit = Rules.evaluate(rule, input, streak: streak, mode: mode, threshold: config.spamThreshold, app: app) else { continue }
+            let base = config.mode(rule)
+            if base == .off { continue }
+            guard let hit = Rules.evaluate(rule, input, streak: streak, mode: base, threshold: config.spamThreshold, app: app) else { continue }
             var lesson = applyText(hit.lesson)
+            let h = hit.lesson.headline
+            // Muted or graduated: you know this one, stay quiet.
+            if config.muted.contains(h) || isGraduated(h) { return Outcome(.allow, action, records) }
+            // Escalation: missed too many times in a row, the hint becomes a block.
+            var mode = base
+            let escalated = base == .hint && config.escalateAfter > 0 && (missStreak[h] ?? 0) >= config.escalateAfter
+            if escalated { mode = .block }
             if !hit.counts {   // a later press in a blocked streak
                 return Outcome(mode == .block ? .block(lesson) : .hint(lesson), action, records)
             }
             score.slow += 1
-            let n = (misses[lesson.headline] ?? 0) + 1
-            misses[lesson.headline] = n
-            if n > 1 { lesson.detail += " · missed \(n)×" }
+            noteMiss(h)
+            lastLesson = h
+            let n = misses[h] ?? 1
+            if escalated { lesson.detail += " · missed \(n)×, now blocked" }
+            else if n > 1 { lesson.detail += " · missed \(n)×" }
             let verdict: Verdict = mode == .block ? .block(lesson) : .hint(lesson)
-            records.append(Record(t: t, kind: .slow, rule: rule, mode: mode, shortcut: lesson.headline))   // no titles on disk
+            records.append(Record(t: t, kind: .slow, rule: rule, mode: mode, shortcut: h))   // no titles on disk
             if !lesson.expect.isEmpty { pending = (lesson, t + config.obeyWindow) }
             if mode == .block {
                 action = rule == .menuClick ? .closeMenu : action

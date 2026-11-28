@@ -20,6 +20,8 @@ let utc: (Double) -> String = { t in
 }
 func judge(_ modes: [RuleID: Mode] = [:]) -> Judge {
     var c = Config.starter
+    c.graduateAfter = 0   // tests opt in to graduation and escalation
+    c.escalateAfter = 0
     for (r, m) in modes { c.modes[r.rawValue] = m }
     return Judge(config: c, dayKey: utc)
 }
@@ -294,6 +296,52 @@ do {
     check("T34 propose a shortcut", outs[0].verdict == .allow && outs[1].verdict == .allow && !third.drops
           && third.lesson?.headline == "Give it a shortcut?" && outs[3].verdict == .allow
           && j.score.slow == 0 && outs.allSatisfy { $0.records.isEmpty }, "\(third.kind)")
+}
+let tabDock = Input.click(.dockApp(name: "Chrome", isRunning: true))
+do {
+    // Mute: a muted shortcut is never taught.
+    let j = judge([.dockClick: .hint])
+    j.config.muted = ["⌘Tab"]
+    check("T35 mute", j.judge(tabDock, at: t0).verdict == .allow && j.score.slow == 0)
+}
+do {
+    // Graduation: N uses in a row retire the lesson; a miss resets the count.
+    let j = judge([.dockClick: .hint])
+    j.config.graduateAfter = 3
+    _ = j.judge(tabDock, at: t0)                                    // taught once
+    let tab = key(48, .command)
+    let uses = (1...3).map { j.judge(tab, at: t0 + 100 + Double($0), app: "x") }
+    let after = j.judge(tabDock, at: t0 + 200)
+    check("T36 graduation", uses[2].action == .graduated("⌘Tab") && uses[0].records.first?.kind == .used
+          && after.verdict == .allow && j.isGraduated("⌘Tab"), "\(uses.map { $0.action })")
+}
+do {
+    // Escalation: after N misses in a row a hint becomes a block; one use resets it.
+    let j = judge([.dockClick: .hint])
+    j.config.escalateAfter = 2
+    let v = (0..<3).map { j.judge(tabDock, at: t0 + Double($0) * 100).verdict }
+    _ = j.judge(key(48, .command), at: t0 + 1000, app: "x")
+    let reset = j.judge(tabDock, at: t0 + 2000).verdict
+    check("T37 escalation", !v[0].drops && !v[1].drops && v[2].drops
+          && v[2].lesson?.detail.contains("now blocked") == true && !reset.drops, "\(v.map { $0.kind })")
+}
+do {
+    // Soft preset (Hadas): escalation stays off, however often she misses.
+    let soft = try? JSONDecoder().decode(Config.self, from: Data(contentsOf: URL(fileURLWithPath: "presets/soft.json")))
+    let old = try? JSONDecoder().decode(Config.self, from: Data(#"{"modes":{"menuClick":"hint"}}"#.utf8))
+    var softBlocks = 0
+    if let s = soft {
+        let j = Judge(config: s, dayKey: utc)
+        for i in 0..<50 { if j.judge(tabDock, at: t0 + Double(i) * 100).verdict.drops { softBlocks += 1 } }
+    }
+    check("T38 soft never escalates", soft?.escalateAfter == 0 && old?.escalateAfter == 0 && softBlocks == 0, "\(softBlocks)")
+}
+do {
+    // History replay at launch rebuilds misses and streaks.
+    let j = judge()
+    j.seedHistory([Record(t: 1, kind: .slow, shortcut: "⌘N"), Record(t: 2, kind: .slow, shortcut: "⌘N"),
+                   Record(t: 3, kind: .used, shortcut: "⌘N")])
+    check("T39 seed history", j.misses["⌘N"] == 2 && j.missStreak["⌘N"] == 0 && j.useStreak["⌘N"] == 1)
 }
 
 // S1-S5: security-review regressions

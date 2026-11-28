@@ -13,6 +13,9 @@ final class StatusBar: NSObject, NSMenuDelegate {
     var onOpenFolder: () -> Void = {}
     var onFeedback: () -> Void = {}
     var misses: () -> [String: Int] = { [:] }
+    var lastLesson: () -> String? = { nil }
+    var onMute: (String) -> Void = { _ in }
+    var onStats: () -> Void = {}
 
     static let ruleNames: [RuleID: String] = [
         .menuClick: "Menu clicks", .dockClick: "Dock clicks", .arrowSpam: "Arrow spam (←→)",
@@ -67,6 +70,17 @@ final class StatusBar: NSObject, NSMenuDelegate {
         }
         most.submenu = sub
         menu.addItem(most)
+        if let last = lastLesson(), !c.muted.contains(last) {
+            menu.addItem(ClosureItem("Mute “\(last)” (stop teaching it)") { [weak self] in self?.onMute(last) })
+        }
+        if !c.muted.isEmpty {
+            let mutedItem = NSMenuItem(title: "Muted", action: nil, keyEquivalent: "")
+            let msub = NSMenu()
+            for s in c.muted { msub.addItem(ClosureItem("Unmute \(s)") { [weak self] in self?.onMute(s) }) }
+            mutedItem.submenu = msub
+            menu.addItem(mutedItem)
+        }
+        menu.addItem(ClosureItem("Stats…") { [weak self] in self?.onStats() })
         menu.addItem(.separator())
         menu.addItem(ClosureItem("Open config and log folder") { [weak self] in self?.onOpenFolder() })
         menu.addItem(ClosureItem("Feedback on last event  (⌃⌥⌘X)") { [weak self] in self?.onFeedback() })

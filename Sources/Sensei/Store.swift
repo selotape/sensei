@@ -111,19 +111,61 @@ final class Store {
         }
     }
 
-    /// All-time misses per shortcut, from the log (current and previous file).
-    func allMisses() -> [String: Int] {
-        var m: [String: Int] = [:]
+    /// Every record in the log (previous file first), in time order.
+    func allRecords() -> [Record] {
         let dec = JSONDecoder()
+        var out: [Record] = []
         for url in [dir.appendingPathComponent("log.1.jsonl"), logURL] {
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
             for line in text.split(separator: "\n") {
-                guard let r = try? dec.decode(Record.self, from: Data(line.utf8)), r.kind == .slow,
-                      let s = r.shortcut else { continue }
-                m[s, default: 0] += 1
+                if let r = try? dec.decode(Record.self, from: Data(line.utf8)) { out.append(r) }
             }
         }
-        return m
+        return out
+    }
+
+    /// stats.html: per-day totals and per-shortcut progress, built from the log. Opens in a browser.
+    func writeStats(_ judge: Judge) -> URL {
+        let recs = allRecords()
+        var days: [String: (slow: Int, good: Int)] = [:]
+        for r in recs {
+            let d = Judge.localDay(r.t)
+            if r.kind == .slow { days[d, default: (0, 0)].slow += 1 }
+            if r.kind == .obeyed || r.kind == .used { days[d, default: (0, 0)].good += 1 }
+        }
+        func esc(_ s: String) -> String {
+            s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+        }
+        let maxDay = max(1, days.values.map { max($0.slow, $0.good) }.max() ?? 1)
+        let dayRows = days.keys.sorted().suffix(14).reversed().map { d -> String in
+            let v = days[d]!
+            let pct = v.slow + v.good == 0 ? 0 : 100 * v.good / (v.slow + v.good)
+            return "<tr><td>\(d)</td><td><span class=b style='width:\(v.good * 160 / maxDay)px;background:#30d158'></span> \(v.good)</td>"
+                + "<td><span class=b style='width:\(v.slow * 160 / maxDay)px;background:#ff453a'></span> \(v.slow)</td><td>\(pct)%</td></tr>"
+        }.joined()
+        let c = judge.config
+        let shortcutRows = judge.misses.sorted { $0.value > $1.value }.map { (s, n) -> String in
+            let status = c.muted.contains(s) ? "🔇 muted"
+                : judge.isGraduated(s) ? "🎓 graduated"
+                : (c.escalateAfter > 0 && (judge.missStreak[s] ?? 0) >= c.escalateAfter) ? "🔒 blocked until you use it"
+                : "learning"
+            return "<tr><td class=k>\(esc(s))</td><td>\(n)</td><td>\(judge.useStreak[s] ?? 0)\(c.graduateAfter > 0 ? " / \(c.graduateAfter)" : "")</td><td>\(status)</td></tr>"
+        }.joined()
+        let html = """
+        <!doctype html><meta charset=utf-8><title>Sensei stats</title>
+        <style>body{font:15px -apple-system,sans-serif;max-width:680px;margin:30px auto;padding:0 16px;color:#222}
+        @media(prefers-color-scheme:dark){body{background:#1c1c1e;color:#eee}}
+        table{border-collapse:collapse;width:100%;margin-bottom:28px}td,th{text-align:left;padding:5px 8px;border-bottom:1px solid #8884}
+        .b{display:inline-block;height:10px;border-radius:3px;vertical-align:middle}.k{font:600 17px Menlo,monospace}</style>
+        <h1>🥋 Sensei</h1>
+        <h2>Shortcuts</h2><table><tr><th>Shortcut</th><th>Missed</th><th>Used in a row</th><th>Status</th></tr>\(shortcutRows.isEmpty ? "<tr><td colspan=4>Nothing yet</td></tr>" : shortcutRows)</table>
+        <h2>Last 14 days</h2><table><tr><th>Day</th><th>Keys ✓</th><th>Slow way ✗</th><th>Keys %</th></tr>\(dayRows)</table>
+        <p style=color:#888>Built from log.jsonl, \(Date()). Shortcuts and counts only: no typed text, no titles.</p>
+        """
+        let url = dir.appendingPathComponent("stats.html")
+        try? html.write(to: url, atomically: true, encoding: .utf8)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        return url
     }
 
     /// Today's score from the log, so a relaunch doesn't zero it.

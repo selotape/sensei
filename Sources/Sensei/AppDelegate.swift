@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         loadOrCreateConfig()
         judge.seed(store.todayScore(now: now), at: now)
-        judge.seedMisses(store.allMisses())
+        judge.seedHistory(store.allRecords())
 
         frontApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -38,6 +38,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         bar.config = { [unowned self] in self.judge.config }
         bar.misses = { [unowned self] in self.judge.misses }
+        bar.lastLesson = { [unowned self] in self.judge.lastLesson }
+        bar.onMute = { [unowned self] s in
+            if self.judge.config.muted.contains(s) { self.judge.config.muted.removeAll { $0 == s } }
+            else { self.judge.config.muted.append(s) }
+            self.store.saveConfig(self.judge.config)
+        }
+        bar.onStats = { [unowned self] in NSWorkspace.shared.open(self.store.writeStats(self.judge)) }
         bar.onTogglePause = { [unowned self] in
             self.judge.config.paused.toggle()
             self.breakerTripped = false
@@ -155,6 +162,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if breakerTripped {
                     toast.show(headline: "⏸", detail: "Too many blocks in a minute: Sensei paused itself", color: .systemOrange, seconds: 4)
                 }
+            case .graduated(let s):
+                toast.show(headline: "🎓 \(s)", detail: "Graduated: \(judge.config.graduateAfter) in a row. Sensei stops reminding you", color: .systemGreen, seconds: 3)
             case .openMenu:
                 bar.popUpAtMouse()
             case .feedback:

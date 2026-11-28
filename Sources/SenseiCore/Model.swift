@@ -74,6 +74,7 @@ public enum Action: Equatable {
     case closeMenu      // a menu click was blocked: close the open menu
     case obeyed         // the pending lesson was done the right way: show a ✓
     case feedback       // ⌃⌥⌘X: write the feedback snapshot
+    case graduated(String)   // used this shortcut enough times in a row: stop teaching it
 }
 
 public struct Outcome: Equatable {
@@ -111,6 +112,9 @@ public struct Config: Codable, Equatable {
     public var exemptBundleIds: [String]      // apps where every rule is off
     public var breakerBlocks: Int             // this many blocks...
     public var breakerWindow: Double          // ...within this many seconds pauses Sensei
+    public var muted: [String]                // shortcuts never taught again ("⌘N")
+    public var graduateAfter: Int             // uses in a row that retire a lesson (0 = never)
+    public var escalateAfter: Int             // misses in a row that turn a hint into a block (0 = never)
 
     public static let starterModes: [RuleID: Mode] = [
         .menuClick: .block, .dockClick: .hint, .arrowSpam: .hint,
@@ -119,11 +123,13 @@ public struct Config: Codable, Equatable {
 
     public static let starter = Config(
         paused: false, modes: [:], spamThreshold: 5, spamGap: 0.6, obeyWindow: 10,
-        toastSeconds: 2.5, texts: [:], exemptBundleIds: [], breakerBlocks: 20, breakerWindow: 60)
+        toastSeconds: 2.5, texts: [:], exemptBundleIds: [], breakerBlocks: 20, breakerWindow: 60,
+        muted: [], graduateAfter: 10, escalateAfter: 5)
 
     public init(paused: Bool, modes: [String: Mode], spamThreshold: Int, spamGap: Double,
                 obeyWindow: Double, toastSeconds: Double, texts: [String: LessonText],
-                exemptBundleIds: [String], breakerBlocks: Int, breakerWindow: Double) {
+                exemptBundleIds: [String], breakerBlocks: Int, breakerWindow: Double,
+                muted: [String] = [], graduateAfter: Int = 10, escalateAfter: Int = 0) {
         self.paused = paused
         self.modes = modes
         self.spamThreshold = spamThreshold
@@ -134,6 +140,9 @@ public struct Config: Codable, Equatable {
         self.exemptBundleIds = exemptBundleIds
         self.breakerBlocks = breakerBlocks
         self.breakerWindow = breakerWindow
+        self.muted = muted
+        self.graduateAfter = graduateAfter
+        self.escalateAfter = escalateAfter
     }
 
     public init(from decoder: Decoder) throws {
@@ -149,6 +158,10 @@ public struct Config: Codable, Equatable {
         exemptBundleIds = try c.decodeIfPresent([String].self, forKey: .exemptBundleIds) ?? s.exemptBundleIds
         breakerBlocks = try c.decodeIfPresent(Int.self, forKey: .breakerBlocks) ?? s.breakerBlocks
         breakerWindow = try c.decodeIfPresent(Double.self, forKey: .breakerWindow) ?? s.breakerWindow
+        muted = try c.decodeIfPresent([String].self, forKey: .muted) ?? []
+        graduateAfter = try c.decodeIfPresent(Int.self, forKey: .graduateAfter) ?? s.graduateAfter
+        // Missing = off: an older or soft config must never start blocking on its own.
+        escalateAfter = try c.decodeIfPresent(Int.self, forKey: .escalateAfter) ?? 0
         clamp()
     }
 
@@ -166,6 +179,9 @@ public struct Config: Codable, Equatable {
         texts = texts.mapValues { LessonText(headline: $0.headline.map { String($0.prefix(24)) },
                                              detail: $0.detail.map { String($0.prefix(80)) }) }
         exemptBundleIds = Array(exemptBundleIds.prefix(100))
+        muted = Array(muted.prefix(200)).map { String($0.prefix(24)) }
+        graduateAfter = min(max(graduateAfter, 0), 100)
+        escalateAfter = escalateAfter <= 0 ? 0 : min(max(escalateAfter, 2), 100)
     }
 
     public func mode(_ rule: RuleID) -> Mode {
@@ -175,7 +191,7 @@ public struct Config: Codable, Equatable {
 
 /// One line of log.jsonl. Never holds typed text: only rule ids, shortcut names, UI titles.
 public struct Record: Codable, Equatable {
-    public enum Kind: String, Codable { case slow, obeyed, paused, resumed, breaker }
+    public enum Kind: String, Codable { case slow, obeyed, used, paused, resumed, breaker }
     public var t: Double
     public var kind: Kind
     public var rule: RuleID?
