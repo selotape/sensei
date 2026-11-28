@@ -1,0 +1,11 @@
+{
+  "modes": {
+    "menuClick": "hint",
+    "dockClick": "hint",
+    "arrowSpam": "hint",
+    "deleteSpam": "hint",
+    "wordJumpSpam": "off",
+    "browserTab": "off"
+  },
+  "toastSeconds": 2
+}

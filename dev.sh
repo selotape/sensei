@@ -25,6 +25,15 @@ else
   codesign --force -s - "$APP"
 fi
 
+# ./dev.sh soft  -> start from presets/soft.json (hints only, nothing blocked).
+# Only applies when there's no config yet, so it never overwrites your tweaks.
+CONF_DIR="$HOME/Library/Application Support/Sensei"
+if [[ "${1:-}" == "soft" && ! -f "$CONF_DIR/config.json" ]]; then
+  mkdir -p "$CONF_DIR"
+  cp presets/soft.json "$CONF_DIR/config.json"
+  echo "== soft preset installed (hints only)"
+fi
+
 echo "== relaunch"
 pkill -x Sensei || true
 sleep 0.3
