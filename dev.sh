@@ -14,23 +14,32 @@ swift build -q -c release --product Sensei
 BIN="$(swift build -c release --show-bin-path)/Sensei"
 
 APP="$PWD/build/Sensei.app"
-rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
-cp "$BIN" "$APP/Contents/MacOS/Sensei"
-cp Resources/Info.plist "$APP/Contents/Info.plist"
+NEW="$PWD/build/Sensei.app.new"   # built and signed aside: a failed step never breaks the installed app
+rm -rf "$NEW"
+mkdir -p "$NEW/Contents/MacOS"
+cp "$BIN" "$NEW/Contents/MacOS/Sensei"
+cp Resources/Info.plist "$NEW/Contents/Info.plist"
 
-# Signing: one stable local identity ("Sensei Dev", created once by
-# scripts/make-signing-cert.sh) so the Accessibility grant survives rebuilds.
+# Signing: one stable identity ("Sensei Signing", in its own keychain, made once by
+# scripts/make-signing-cert.sh) so the Accessibility grant survives rebuilds, and
+# background auto-updates can sign with no dialog.
 # --options runtime (hardened runtime) blocks code injection into the app
 # that holds the grant. SENSEI_SIGN_IDENTITY=- forces ad-hoc (asks every build).
-IDENTITY="${SENSEI_SIGN_IDENTITY:-Sensei Dev}"
-if [[ "$IDENTITY" == "Sensei Dev" ]]; then
-  ./scripts/make-signing-cert.sh
+IDENTITY="${SENSEI_SIGN_IDENTITY:-Sensei Signing}"
+KC="${SENSEI_KEYCHAIN:-$HOME/Library/Keychains/sensei-signing.keychain-db}"
+FRESH=""
+if [[ "$IDENTITY" == "Sensei Signing" ]]; then
+  FRESH="$(./scripts/make-signing-cert.sh)"
+  codesign --force --options runtime -s "$IDENTITY" --keychain "$KC" "$NEW"
+else
+  codesign --force --options runtime -s "$IDENTITY" "$NEW"
 fi
-codesign --force --options runtime -s "$IDENTITY" ${SENSEI_KEYCHAIN:+--keychain "$SENSEI_KEYCHAIN"} "$APP"
-if [[ "$IDENTITY" == "-" ]]; then
+codesign --verify --strict "$NEW"
+rm -rf "$APP" && mv "$NEW" "$APP"
+if [[ "$IDENTITY" == "-" || "$FRESH" == *CREATED* ]] && [[ -z "${GITHUB_ACTIONS:-}" ]]; then
+  # New signature: clear the stale permission so macOS asks cleanly, once.
   tccutil reset Accessibility dev.selotape.sensei >/dev/null 2>&1 || true
-  echo "== ad-hoc build: allow Sensei in the Accessibility prompt"
+  echo "== new signature: allow Sensei in the Accessibility prompt (one time)"
 fi
 
 CONF_DIR="$HOME/Library/Application Support/Sensei"

@@ -14,11 +14,10 @@ jobs:
         run: swift build -c release --product Sensei
       - name: Stable signing survives a rebuild (same designated requirement)
         run: |
-          export SENSEI_KEYCHAIN="$RUNNER_TEMP/sensei.keychain-db" SENSEI_NO_LAUNCH=1
-          security create-keychain -p ci "$SENSEI_KEYCHAIN"
-          security unlock-keychain -p ci "$SENSEI_KEYCHAIN"
-          security list-keychains -d user -s "$SENSEI_KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          # No prompts possible here, just like a background auto-update.
+          export SENSEI_KEYCHAIN="$RUNNER_TEMP/sensei.keychain-db" SENSEI_KEYCHAIN_PASSFILE="$RUNNER_TEMP/sensei.pass" SENSEI_NO_LAUNCH=1
           ./dev.sh
+          security lock-keychain "$SENSEI_KEYCHAIN"   # a locked keychain must not break the next build
           codesign -dr - build/Sensei.app 2>&1 | grep designated | tee /tmp/dr1
           codesign -dv build/Sensei.app 2>&1 | grep -E "flags|Authority|Identifier"
           touch Sources/Sensei/main.swift && ./dev.sh

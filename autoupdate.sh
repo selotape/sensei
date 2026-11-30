@@ -29,7 +29,11 @@ check() {
   ci_passed "$there" || { echo "${there:0:7}: CI not green yet, waiting"; return; }
   git merge -q --ff-only FETCH_HEAD || { echo "can't fast-forward: skipping"; return; }
   echo "updating ${here:0:7} -> ${there:0:7}"
-  ./dev.sh
+  if ! ./dev.sh; then
+    git reset -q --keep "$here"   # go back, so the next check retries
+    echo "INSTALL FAILED: back on ${here:0:7}, will retry"
+    return 1
+  fi
 }
 
 case "${1:-}" in

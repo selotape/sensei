@@ -106,12 +106,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         bar.setTitle("🥋 ⚠︎ access")
+        // Say it on screen too: the menu-bar icon can hide behind the notch.
+        var ticks = 0
+        nagAccess()
         Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] t in
             if AXIsProcessTrusted() {
                 t.invalidate()
                 MainActor.assumeIsolated { self?.startTap() }
+                return
             }
+            ticks += 1
+            if ticks % 450 == 0 { MainActor.assumeIsolated { self?.nagAccess() } }   // every 15 min
         }
+    }
+
+    private func nagAccess() {
+        toast.show(headline: "🥋 ⚠︎", detail: "Sensei is off: allow it in Settings → Privacy → Accessibility",
+                   color: .systemOrange, seconds: 8)
     }
 
     private func startTap() {

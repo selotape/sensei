@@ -29,7 +29,7 @@ The first launch asks for **Accessibility** (System Settings → Privacy & Secur
 
 ### Signing and the permission
 
-The first `./dev.sh` creates a local code-signing identity, "Sensei Dev", in your login keychain (`scripts/make-signing-cert.sh`). Every build is signed with it, so macOS treats each rebuild as the same app: you allow Accessibility once, and click "Always Allow" once when codesign asks for the key. Builds use the hardened runtime, so nothing can inject code into the app that holds the permission.
+The first `./dev.sh` creates a local code-signing identity, "Sensei Signing", in its own keychain (`scripts/make-signing-cert.sh`; the keychain's random password sits in an owner-only file). Every build is signed with it, with no dialog, so auto-updates work in the background and macOS treats each rebuild as the same app: you allow Accessibility once. A build that fails to sign never replaces the installed app. If Sensei ever loses the permission, it says so on screen every 15 minutes. Builds use the hardened runtime, so nothing can inject code into the app that holds the permission.
 
 Trade-off: anything signed with that identity and Sensei's bundle id inherits the permission. Only build from this repo. `./uninstall.sh` tells you how to remove the identity.
 
