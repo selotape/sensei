@@ -8,7 +8,10 @@ final class Toast {
     private let headline = NSTextField(labelWithString: "")
     private let detail = NSTextField(labelWithString: "")
     private let bar = NSView()
+    private let button = NSButton(title: "Don't remind me", target: nil, action: nil)
+    private var onButton: (() -> Void)?
     private var generation = 0
+    private let buttonRow: CGFloat = 34
 
     init() {
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
@@ -42,13 +45,38 @@ final class Toast {
         detail.lineBreakMode = .byTruncatingTail
         detail.frame = NSRect(x: 16, y: 18, width: width - 32, height: 22)
 
-        [bar, headline, detail].forEach { bg.addSubview($0) }
+        button.bezelStyle = .rounded
+        button.controlSize = .small
+        button.target = self
+        button.action = #selector(tapped)
+        button.frame = NSRect(x: (width - 150) / 2, y: 10, width: 150, height: 24)
+
+        [bar, headline, detail, button].forEach { bg.addSubview($0) }
     }
 
-    func show(headline h: String, detail d: String, color: NSColor, seconds: Double) {
+    @objc private func tapped() {
+        let fn = onButton
+        onButton = nil
+        panel.orderOut(nil)
+        fn?()
+    }
+
+    /// `onMute`: shows a "Don't remind me" button. Only then does the card take clicks
+    /// (it never takes focus); otherwise clicks go straight through it.
+    func show(headline h: String, detail d: String, color: NSColor, seconds: Double, onMute: (() -> Void)? = nil) {
         headline.stringValue = h
         detail.stringValue = d
         bar.layer?.backgroundColor = color.cgColor
+        onButton = onMute
+        let extra: CGFloat = onMute == nil ? 0 : buttonRow
+        let height = self.height + extra
+        button.isHidden = onMute == nil
+        panel.ignoresMouseEvents = onMute == nil
+        panel.setContentSize(NSSize(width: width, height: height))
+        panel.contentView?.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        bar.frame = NSRect(x: 0, y: 0, width: 8, height: height)
+        headline.frame = NSRect(x: 16, y: 50 + extra, width: width - 32, height: 58)
+        detail.frame = NSRect(x: 16, y: 18 + extra, width: width - 32, height: 22)
 
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main

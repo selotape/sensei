@@ -160,8 +160,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let words = Double((o.verdict.lesson?.detail ?? "").split(separator: " ").count)
             let secs = max(judge.config.toastSeconds, 2.5 + 0.35 * words)
             switch o.verdict {
-            case .hint(let l): toast.show(headline: l.headline, detail: l.detail, color: .systemBlue, seconds: secs)
-            case .block(let l): toast.show(headline: l.headline, detail: l.detail, color: .systemRed, seconds: secs)
+            case .hint(let l): toast.show(headline: l.headline, detail: l.detail, color: .systemBlue, seconds: max(secs, 5), onMute: muter(l))
+            case .block(let l): toast.show(headline: l.headline, detail: l.detail, color: .systemRed, seconds: max(secs, 5), onMute: muter(l))
             case .allow, .swallow: break
             }
             switch o.action {
@@ -189,6 +189,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: UI
+
+    /// The toast's "Don't remind me": mutes this shortcut (undo from the 🥋 menu → Muted).
+    private func muter(_ l: Lesson) -> () -> Void {
+        { [weak self] in
+            guard let self = self else { return }
+            if !self.judge.config.muted.contains(l.headline) { self.judge.config.muted.append(l.headline) }
+            self.store.saveConfig(self.judge.config)
+            self.toast.show(headline: "🔇", detail: "Won't remind you about \(l.headline). Undo: 🥋 menu → Muted",
+                            color: .systemGray, seconds: 3)
+        }
+    }
 
     private func writeStatus() {
         let c = judge.config

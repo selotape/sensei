@@ -24,6 +24,7 @@ public final class Judge {
     /// Clicks on menu items that have no shortcut, per app + title. Memory only, never stored.
     private var noShortcutClicks: [String: Int] = [:]
     public static let proposeAfter = 3
+    public static let proposeHeadline = "Give it a shortcut?"
 
     private var scoreDay: String?
     private var blockTimes: [Double] = []
@@ -150,9 +151,9 @@ public final class Judge {
         if case .click(.menuItem(let title, nil)) = input, config.mode(.menuClick) != .off, !title.isEmpty {
             let key = (app ?? "") + "\u{1}" + title
             noShortcutClicks[key, default: 0] += 1
-            if noShortcutClicks[key] == Judge.proposeAfter {
+            if noShortcutClicks[key] == Judge.proposeAfter && !config.muted.contains(Judge.proposeHeadline) {
                 let short = title.count > 28 ? String(title.prefix(27)) + "…" : title
-                let l = Lesson(rule: .menuClick, headline: "Give it a shortcut?",
+                let l = Lesson(rule: .menuClick, headline: Judge.proposeHeadline,
                                detail: "“\(short)” has none. Keyboard → App Shortcuts → +", expect: [])
                 return Outcome(.hint(l), action, records)   // a suggestion: never blocks, never scores
             }

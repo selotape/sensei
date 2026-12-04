@@ -16,7 +16,7 @@ The first launch asks for **Accessibility** (System Settings → Privacy & Secur
 **Panic key: ⌃⌥⌘S** pauses and resumes everything. If more than 20 blocks fire in a minute, Sensei also pauses itself.
 
 **Learning loop** (ideas from Key Promoter X):
-- **Mute:** the 🥋 menu has "Mute “⌘N”" for the last lesson, and a Muted list to undo it.
+- **Mute:** every hint has a "Don't remind me" button (the 🥋 menu also has "Mute “⌘N”"), and the menu's Muted list undoes it.
 - **Graduation:** use a shortcut 10 times in a row (`graduateAfter`) and Sensei stops teaching it. 🎓
 - **Escalation:** miss the same shortcut 5 times in a row (`escalateAfter`) and its hint becomes a block until you use it once. Off when the key is missing from config.json, and off in the soft preset.
 - **Stats…** in the menu opens a page with per-shortcut progress and the last 14 days.
