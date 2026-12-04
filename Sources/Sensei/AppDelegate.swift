@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loadOrCreateConfig()
         judge.seed(store.todayScore(now: now), at: now)
         judge.seedHistory(store.allRecords())
+        judge.focusIsText = { AXProbe.focusedIsText() }
 
         frontApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -194,7 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func muter(_ l: Lesson) -> () -> Void {
         { [weak self] in
             guard let self = self else { return }
-            if !self.judge.config.muted.contains(l.headline) { self.judge.config.muted.append(l.headline) }
+            if !self.judge.config.muted.contains(l.key) { self.judge.config.muted.append(l.key) }
             self.store.saveConfig(self.judge.config)
             self.toast.show(headline: "🔇", detail: "Won't remind you about \(l.headline). Undo: 🥋 menu → Muted",
                             color: .systemGray, seconds: 3)

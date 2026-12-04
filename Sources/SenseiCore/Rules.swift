@@ -6,6 +6,7 @@ public struct Streak: Equatable {
     public var mods = Mods()
     public var lastT = -Double.infinity
     public var count = 0
+    public var startT = -Double.infinity
 }
 
 /// What a rule decided. `counts` = this is the first fire (record it, score it, teach it).
@@ -30,7 +31,7 @@ public enum Rules {
                                 deleteThreshold: Int = 9, app: String? = nil) -> RuleHit? {
         let term = app.map { terminals.contains($0) } ?? false
         switch rule {
-        case .menuClick: return menuClick(input)
+        case .menuClick: return menuClick(input, mode)
         case .dockClick: return dockClick(input)
         case .browserTab: return browserTab(input)
         case .arrowSpam: return spam(input, streak, mode, threshold, codes: [KeyNames.left, KeyNames.right], mods: [],
@@ -42,25 +43,32 @@ public enum Rules {
         }
     }
 
-    static let shellDeleteLesson = Lesson(rule: .deleteSpam, headline: "⌃W", detail: "Shell: ⌃W deletes one whole word at a time",
+    static let shellDeleteLesson = Lesson(rule: .deleteSpam, headline: "⌃W", detail: "At the prompt: control (⌃) + W removes a word",
                                           expect: [Shortcut(.control, "W")])
 
     static func shellLineLesson(_ rule: RuleID) -> (Int) -> Lesson {
         { code in
             code == KeyNames.left
-                ? Lesson(rule: rule, headline: "⌃A", detail: "Shell: jump to line start (⌃E = end)",
+                ? Lesson(rule: rule, headline: "⌃A", detail: "At the prompt: control (⌃) + A = line start, E = end",
                          expect: [Shortcut(.control, "A"), Shortcut(.control, "E")])
-                : Lesson(rule: rule, headline: "⌃E", detail: "Shell: jump to line end (⌃A = start)",
+                : Lesson(rule: rule, headline: "⌃E", detail: "At the prompt: control (⌃) + E = line end, A = start",
                          expect: [Shortcut(.control, "E"), Shortcut(.control, "A")])
         }
     }
 
     // MARK: Rule 1: a menu item clicked that has a shortcut
 
-    static func menuClick(_ input: Input) -> RuleHit? {
+    static func menuClick(_ input: Input, _ mode: Mode = .block) -> RuleHit? {
         guard case .click(.menuItem(let title, let shortcut?)) = input else { return nil }
-        let detail = title.isEmpty ? "Press it" : "\(title): press it"
-        return RuleHit(lesson: Lesson(rule: .menuClick, headline: shortcut.description, detail: detail, expect: [shortcut]), counts: true)
+        // Hint: the click already worked, so "press it" would do it twice (⌘W closing a second window).
+        let verb = mode == .block ? "press it" : "next time, press this"
+        let detail = title.isEmpty ? verb.prefix(1).uppercased() + verb.dropFirst() : "\(title): \(verb)"
+        var expect = [shortcut]
+        // A menu's "⌘+" is read as ⇧⌘=; apps accept ⌘= too.
+        if shortcut.mods.contains(.shift), shortcut.key == "=" {
+            expect.append(Shortcut(shortcut.mods.subtracting(.shift), shortcut.key))
+        }
+        return RuleHit(lesson: Lesson(rule: .menuClick, headline: shortcut.description, detail: detail, expect: expect), counts: true)
     }
 
     // MARK: Rule 2: a Dock app clicked
@@ -68,8 +76,8 @@ public enum Rules {
     static func dockClick(_ input: Input) -> RuleHit? {
         guard case .click(.dockApp(let name, let running)) = input else { return nil }
         let lesson = running
-            ? Lesson(rule: .dockClick, headline: "⌘Tab", detail: "Switch to \(name) with ⌘Tab", expect: [Shortcut(.command, "Tab")])
-            : Lesson(rule: .dockClick, headline: "⌘Space", detail: "Spotlight, type \(name), ↩", expect: [Shortcut(.command, "Space")])
+            ? Lesson(rule: .dockClick, headline: "⌘Tab", detail: "Hold ⌘, tap Tab until \(name)", expect: [Shortcut(.command, "Tab")])
+            : Lesson(rule: .dockClick, headline: "⌘Space", detail: "⌘Space, type \(name), press Return", expect: [Shortcut(.command, "Space")])
         return RuleHit(lesson: lesson, counts: true)
     }
 
@@ -96,19 +104,19 @@ public enum Rules {
 
     static func arrowLesson(_ code: Int) -> Lesson {
         code == KeyNames.left
-            ? Lesson(rule: .arrowSpam, headline: "⌥←", detail: "Jump a word. ⌘← jumps to line start",
+            ? Lesson(rule: .arrowSpam, headline: "⌥←", detail: "Hold option (⌥) + ← to jump a whole word",
                      expect: [Shortcut(.option, "←"), Shortcut(.command, "←")])
-            : Lesson(rule: .arrowSpam, headline: "⌥→", detail: "Jump a word. ⌘→ jumps to line end",
+            : Lesson(rule: .arrowSpam, headline: "⌥→", detail: "Hold option (⌥) + → to jump a whole word",
                      expect: [Shortcut(.option, "→"), Shortcut(.command, "→")])
     }
 
     // Only the word shortcut: ⌘⌫ wipes the whole line, which is never what a few ⌫ meant.
-    static let deleteLesson = Lesson(rule: .deleteSpam, headline: "⌥⌫", detail: "⌥⌫ deletes one whole word at a time",
+    static let deleteLesson = Lesson(rule: .deleteSpam, headline: "⌥⌫", detail: "Hold option (⌥) + delete: removes a whole word",
                                      expect: [Shortcut(.option, "⌫")])
 
     static func wordJumpLesson(_ code: Int) -> Lesson {
         code == KeyNames.left
-            ? Lesson(rule: .wordJumpSpam, headline: "⌘←", detail: "Jump to line start", expect: [Shortcut(.command, "←")])
-            : Lesson(rule: .wordJumpSpam, headline: "⌘→", detail: "Jump to line end", expect: [Shortcut(.command, "→")])
+            ? Lesson(rule: .wordJumpSpam, headline: "⌘←", detail: "⌘← jumps to the left edge of the line", expect: [Shortcut(.command, "←")])
+            : Lesson(rule: .wordJumpSpam, headline: "⌘→", detail: "⌘→ jumps to the right edge of the line", expect: [Shortcut(.command, "→")])
     }
 }

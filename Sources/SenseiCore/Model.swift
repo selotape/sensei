@@ -26,9 +26,12 @@ public struct Lesson: Equatable {
     public var headline: String
     public var detail: String
     public var expect: [Shortcut]
+    /// Stable id for counting and muting; a config text override changes `headline`, never this.
+    public var key: String
 
     public init(rule: RuleID, headline: String, detail: String, expect: [Shortcut]) {
         self.rule = rule
+        self.key = headline
         self.headline = headline
         self.detail = detail
         self.expect = expect

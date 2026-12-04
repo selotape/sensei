@@ -8,5 +8,6 @@
     "browserTab": "off"
   },
   "escalateAfter": 0,
+  "spamThreshold": 8,
   "toastSeconds": 4
 }

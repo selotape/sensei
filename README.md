@@ -18,8 +18,10 @@ The first launch asks for **Accessibility** (System Settings → Privacy & Secur
 **Learning loop** (ideas from Key Promoter X):
 - **Mute:** every hint has a "Don't remind me" button (the 🥋 menu also has "Mute “⌘N”"), and the menu's Muted list undoes it.
 - **Graduation:** use a shortcut 10 times in a row (`graduateAfter`) and Sensei stops teaching it. 🎓
-- **Escalation:** miss the same shortcut 5 times in a row (`escalateAfter`) and its hint becomes a block until you use it once. Off when the key is missing from config.json, and off in the soft preset.
+- **Escalation:** miss the same menu shortcut 5 times in a row (`escalateAfter`) and its hint becomes a block until you use it once. Off when the key is missing from config.json, and off in the soft preset.
 - **Stats…** in the menu opens a page with per-shortcut progress and the last 14 days.
+
+**Rules of thumb Sensei follows:** key-spam hints only fire while you type in a text field (never for arrows in a video, list or spreadsheet), and never block in a terminal (vim and tmux use ⌃ keys). After a hint the click already happened, so the hint says "next time" rather than asking you to press it again. Holding a key, or tapping it again and again, counts as one use. "Give it a shortcut?" only appears for items in an app's menu bar.
 
 **Menu key: ⌃⌥⌘M** opens the Sensei menu at the mouse (handy when the menu-bar icon hides behind the notch). It shows your most-missed shortcuts. Each toast says how many times you have missed that shortcut, and a menu item with no shortcut clicked 3 times gets a "Give it a shortcut?" suggestion.
 
@@ -41,9 +43,9 @@ Trade-off: anything signed with that identity and Sensei's bundle id inherits th
 |---|---|---|---|
 | menuClick | Clicking a menu item that has a shortcut | that shortcut | Block |
 | dockClick | Clicking an app in the Dock | ⌘Tab or ⌘Space | Hint |
-| arrowSpam | ← or → five times in a row | ⌥← / ⌘← | Hint |
-| deleteSpam | ⌫ five times in a row | ⌥⌫ / ⌘⌫ | Hint |
-| wordJumpSpam | ⌥← or ⌥→ five times in a row | ⌘← / ⌘→ | Off |
+| arrowSpam | ← or → five times in a row, while typing in a text field | ⌥← / ⌥→ | Hint |
+| deleteSpam | ⌫ nine times in a row (`deleteThreshold`), in a text field | ⌥⌫ | Hint |
+| wordJumpSpam | ⌥← or ⌥→ five times in a row, in a text field | ⌘← / ⌘→ | Off |
 | browserTab | Clicking a Chrome or Safari tab | ⌘1–9, ⌃Tab | Off |
 
 Change a mode from the menu-bar item. **Hint** shows a toast and lets the action through. **Block** drops it and shows the keys to press instead.

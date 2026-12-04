@@ -23,6 +23,11 @@ public final class Judge {
     public private(set) var lastLesson: String?
     /// Clicks on menu items that have no shortcut, per app + title. Memory only, never stored.
     private var noShortcutClicks: [String: Int] = [:]
+    /// Asked only when a key-spam rule is about to fire: is the keyboard focus in editable text?
+    /// Arrows in a video, a list or a spreadsheet are not slow typing. Unknown = false = stay quiet.
+    public var focusIsText: () -> Bool = { true }
+    private var focusCache: (streakStart: Double, isText: Bool)?
+    public static let spamRules: Set<RuleID> = [.arrowSpam, .deleteSpam, .wordJumpSpam]
     public static let proposeAfter = 3
     public static let proposeHeadline = "Give it a shortcut?"
 
@@ -118,7 +123,12 @@ public final class Judge {
         // 4. Did he just do the pending lesson the right way?
         var records: [Record] = []
         var action = Action.none
-        if let p = pending, let s = pressed {
+        // One use per run: holding a key (auto-repeat) or tapping it again and again is one use.
+        let sameRun: Bool = {
+            guard case .key(let code, let mods, let isRepeat) = input else { return false }
+            return isRepeat || (code == streak.code && mods == streak.mods && t - streak.lastT <= config.spamGap)
+        }()
+        if let p = pending, let s = pressed, !sameRun {
             if t > p.deadline {
                 pending = nil
             } else if p.lesson.expect.contains(s) {
@@ -130,7 +140,8 @@ public final class Judge {
             }
         }
         // Any use of a shortcut Sensei has taught counts toward graduating it.
-        if action == .none, let s = pressed, misses[s.description] != nil {
+        if action == .none, !sameRun, let s = pressed, misses[s.description] != nil, !isGraduated(s.description) {
+            score.obeyed += 1   // keys used today
             records.append(Record(t: t, kind: .used, shortcut: s.description))
             if noteUse(s.description) { action = .graduated(s.description) }
         }
@@ -140,7 +151,7 @@ public final class Judge {
             if code == streak.code && mods == streak.mods && t - streak.lastT <= config.spamGap {
                 streak.count += 1
             } else {
-                streak = Streak(code: code, mods: mods, lastT: t, count: 1)
+                streak = Streak(code: code, mods: mods, lastT: t, count: 1, startT: t)
             }
             streak.lastT = t
         } else {
@@ -152,9 +163,9 @@ public final class Judge {
             let key = (app ?? "") + "\u{1}" + title
             noShortcutClicks[key, default: 0] += 1
             if noShortcutClicks[key] == Judge.proposeAfter && !config.muted.contains(Judge.proposeHeadline) {
-                let short = title.count > 28 ? String(title.prefix(27)) + "…" : title
+                let short = title.count > 16 ? String(title.prefix(15)) + "…" : title
                 let l = Lesson(rule: .menuClick, headline: Judge.proposeHeadline,
-                               detail: "“\(short)” has none. Keyboard → App Shortcuts → +", expect: [])
+                               detail: "“\(short)” has none. Add one: System Settings → Keyboard → Keyboard Shortcuts → App Shortcuts", expect: [])
                 return Outcome(.hint(l), action, records)   // a suggestion: never blocks, never scores
             }
             return Outcome(.allow, action, records)
@@ -167,14 +178,25 @@ public final class Judge {
             guard let hit = Rules.evaluate(rule, input, streak: streak, mode: base, threshold: config.spamThreshold,
                                               deleteThreshold: config.deleteThreshold, app: app) else { continue }
             var lesson = applyText(hit.lesson)
-            let h = hit.lesson.headline
+            let h = hit.lesson.key
             // Muted or graduated: you know this one, stay quiet.
             if config.muted.contains(h) || isGraduated(h) { return Outcome(.allow, action, records) }
-            // Escalation: missed too many times in a row, the hint becomes a block.
             var mode = base
-            let escalated = base == .hint && config.escalateAfter > 0 && (missStreak[h] ?? 0) >= config.escalateAfter
+            if Judge.spamRules.contains(rule) {
+                // Only in editable text; asked once per streak.
+                if focusCache?.streakStart != streak.startT {
+                    focusCache = (streak.startT, focusIsText())
+                }
+                if focusCache?.isText != true { continue }
+                // In a terminal the shell may be vim or tmux, where ⌃A edits or is a prefix: never block.
+                if let app = app, Rules.terminals.contains(app) { mode = .hint }
+            }
+            // Escalation (menu clicks only): missed too many times in a row, the hint becomes a block.
+            let escalated = rule == .menuClick && base == .hint && config.escalateAfter > 0
+                && (missStreak[h] ?? 0) >= config.escalateAfter
             if escalated { mode = .block }
             if !hit.counts {   // a later press in a blocked streak
+                if mode != .block { continue }
                 return Outcome(mode == .block ? .block(lesson) : .hint(lesson), action, records)
             }
             score.slow += 1
@@ -185,7 +207,8 @@ public final class Judge {
             else if n > 1 { lesson.detail += " · missed \(n)×" }
             let verdict: Verdict = mode == .block ? .block(lesson) : .hint(lesson)
             records.append(Record(t: t, kind: .slow, rule: rule, mode: mode, shortcut: h))   // no titles on disk
-            if !lesson.expect.isEmpty { pending = (lesson, t + config.obeyWindow) }
+            // Block only: after a hint the action already happened, so pressing it now would do it twice.
+            if mode == .block && !lesson.expect.isEmpty { pending = (lesson, t + config.obeyWindow) }
             if mode == .block {
                 action = rule == .menuClick ? .closeMenu : action
                 // 8. Circuit breaker: too many blocks, too fast = probably a bug. Stand down.

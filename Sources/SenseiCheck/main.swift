@@ -270,7 +270,7 @@ do {
     var last = Outcome(.allow)
     for i in 0..<5 { last = j.judge(.key(code: KeyNames.delete, mods: [], isRepeat: false), at: t0 + Double(i) * 0.1, app: "com.apple.Terminal") }
     let ok = j.judge(.key(code: 13, mods: .control, isRepeat: false), at: t0 + 1, app: "com.apple.Terminal")
-    check("T31 terminal delete → ⌃W", last.verdict.lesson?.headline == "⌃W" && ok.action == .obeyed, "\(last.verdict.kind)")
+    check("T31 terminal delete → ⌃W", last.verdict.lesson?.headline == "⌃W" && ok.records.first?.kind == .used, "\(last.verdict.kind)")
     let k = judge([.deleteSpam: .hint])
     for i in 0..<5 { last = k.judge(.key(code: KeyNames.delete, mods: [], isRepeat: false), at: t0 + Double(i) * 0.1, app: "com.apple.TextEdit") }
     check("T32 elsewhere still ⌥⌫", last.verdict.lesson?.headline == "⌥⌫")
@@ -320,11 +320,11 @@ do {
 }
 do {
     // Escalation: after N misses in a row a hint becomes a block; one use resets it.
-    let j = judge([.dockClick: .hint])
+    let j = judge([.menuClick: .hint])
     j.config.escalateAfter = 2
-    let v = (0..<3).map { j.judge(tabDock, at: t0 + Double($0) * 100).verdict }
-    _ = j.judge(key(48, .command), at: t0 + 1000, app: "x")
-    let reset = j.judge(tabDock, at: t0 + 2000).verdict
+    let v = (0..<3).map { j.judge(newWindow, at: t0 + Double($0) * 100).verdict }
+    _ = j.judge(key(45, [.shift, .command]), at: t0 + 1000, app: "x")
+    let reset = j.judge(newWindow, at: t0 + 2000).verdict
     check("T37 escalation", !v[0].drops && !v[1].drops && v[2].drops
           && v[2].lesson?.detail.contains("now blocked") == true && !reset.drops, "\(v.map { $0.kind })")
 }
@@ -355,6 +355,45 @@ do {
     let l = o[8].verdict.lesson
     check("T40 delete hint at 9, word only", o[0..<8].allSatisfy { $0.verdict == .allow } && l?.headline == "⌥⌫"
           && l?.expect == [Shortcut(.option, "⌫")] && l?.detail.contains("⌘") == false)
+}
+do {
+    // Review fixes. Spam rules stay quiet outside text; escalation is menu-only; one use per run;
+    // hint mode never sets a pending "press it now"; mute by key survives a text override.
+    let j = judge([.arrowSpam: .hint])
+    j.focusIsText = { false }
+    let arrows = (0..<6).map { j.judge(key(KeyNames.right), at: t0 + Double($0) * 0.1, app: "com.google.Chrome") }
+    check("T41 arrows outside text are quiet", arrows.allSatisfy { $0.verdict == .allow })
+
+    let k = judge([.dockClick: .hint])
+    k.config.escalateAfter = 2
+    let dock = (0..<4).map { k.judge(tabDock, at: t0 + Double($0) * 100).verdict }
+    check("T42 no escalation for Dock", dock.allSatisfy { !$0.drops })
+
+    let g = judge([.dockClick: .hint])
+    g.config.graduateAfter = 3
+    _ = g.judge(tabDock, at: t0)
+    let held = (0..<10).map { g.judge(.key(code: 48, mods: .command, isRepeat: $0 > 0), at: t0 + 50 + Double($0) * 0.05, app: "x") }
+    check("T43 holding a key is one use", held.filter { $0.records.contains { $0.kind == .used } }.count == 1 && !g.isGraduated("⌘Tab"))
+
+    let h = judge([.menuClick: .hint])
+    let o = h.judge(newWindow, at: t0)
+    let after = h.judge(key(45, [.shift, .command]), at: t0 + 2, app: "x")
+    check("T44 hint: no 'press it' pending", o.verdict.lesson?.detail.contains("next time") == true
+          && h.pending == nil && after.action != .obeyed && after.records.first?.kind == .used)
+
+    let m = judge([.menuClick: .hint])
+    m.config.texts["menuClick"] = LessonText(headline: "Keys!", detail: nil)
+    let first = m.judge(newWindow, at: t0)
+    m.config.muted = [first.verdict.lesson!.key]
+    check("T45 mute by key", first.verdict.lesson?.headline == "Keys!" && m.judge(newWindow, at: t0 + 100).verdict == .allow)
+
+    let z = judge([.menuClick: .block])
+    let zoom = z.judge(.click(.menuItem(title: "Zoom In", shortcut: Shortcut([.shift, .command], "="))), at: t0)
+    check("T46 ⌘= obeys a ⌘+ lesson", zoom.verdict.lesson?.expect.contains(Shortcut(.command, "=")) == true)
+
+    let tm = judge([.deleteSpam: .block])
+    let td = (0..<7).map { tm.judge(key(KeyNames.delete), at: t0 + Double($0) * 0.1, app: "com.apple.Terminal") }
+    check("T47 terminals never block", td.allSatisfy { !$0.verdict.drops } && td[4].verdict.lesson?.headline == "⌃W")
 }
 
 // S1-S5: security-review regressions

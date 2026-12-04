@@ -10,6 +10,8 @@ public enum AXProbe {
         public var bundleId: String?
         public var role: String?
         public var subrole: String?
+        /// For a Dock app: the app's bundle id, to skip clicks on the app already in front.
+        public var dockBundleId: String?
         public init(target: Target = .other, pid: pid_t = 0, bundleId: String? = nil) {
             self.target = target
             self.pid = pid
@@ -53,14 +55,25 @@ public enum AXProbe {
             }
 
             if role == kAXMenuItemRole {
-                let shortcut = Shortcut.fromAXMenu(
-                    char: string(el, kAXMenuItemCmdCharAttribute),
-                    glyph: int(el, kAXMenuItemCmdGlyphAttribute),
-                    virtualKey: int(el, kAXMenuItemCmdVirtualKeyAttribute),
-                    axModifiers: int(el, kAXMenuItemCmdModifiersAttribute) ?? 0)
-                // The title feeds the toast (and, for items with no shortcut, an in-memory
-                // click count that proposes one). It is never written to disk.
-                let title = string(el, kAXTitleAttribute) ?? ""
+                // A greyed-out item does nothing: not a slow-way action.
+                if (value(el, kAXEnabledAttribute) as? NSNumber)?.boolValue == false { return hit }
+                let char = string(el, kAXMenuItemCmdCharAttribute)
+                let glyph = int(el, kAXMenuItemCmdGlyphAttribute)
+                let axMods = int(el, kAXMenuItemCmdModifiersAttribute) ?? 0
+                let hasKey = !(char ?? "").isEmpty || glyph != nil
+                // Bits above ⌃⌥⇧/no-⌘ (e.g. the Globe key) can't be shown right: teach nothing.
+                let shortcut = axMods & ~0xF != 0 ? nil : Shortcut.fromAXMenu(
+                    char: char, glyph: glyph,
+                    virtualKey: int(el, kAXMenuItemCmdVirtualKeyAttribute), axModifiers: axMods)
+                // The title feeds the toast and, for items with no shortcut, an in-memory click
+                // count that proposes one. Never written to disk. An empty title = never propose:
+                // the item has a key Sensei can't teach, opens a submenu, or isn't in the app's
+                // menu bar (pop-ups, context menus, status menus can't get App Shortcuts).
+                var title = string(el, kAXTitleAttribute) ?? ""
+                if shortcut == nil {
+                    let hasSubmenu = ((value(el, kAXChildrenAttribute) as? [AnyObject])?.isEmpty == false)
+                    if hasKey || hasSubmenu || !inAppMenuBar(el, deadline: deadline) { title = "" }
+                }
                 hit.target = .menuItem(title: title, shortcut: shortcut)
                 return hit
             }
@@ -68,6 +81,7 @@ public enum AXProbe {
                 if sub == "AXApplicationDockItem" {
                     let running = (value(el, "AXIsApplicationRunning") as? NSNumber)?.boolValue ?? false
                     hit.target = .dockApp(name: string(el, kAXTitleAttribute) ?? "the app", isRunning: running)
+                    if let url = value(el, kAXURLAttribute) as? URL { hit.dockBundleId = Bundle(url: url)?.bundleIdentifier }
                 }
                 return hit
             }
@@ -82,6 +96,27 @@ public enum AXProbe {
             el = parent
         }
         return hit
+    }
+
+    /// Is the keyboard focus in editable text? Asked only when a key-spam rule is about to fire.
+    public static func focusedIsText() -> Bool {
+        let textRoles: Set<String> = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole, "AXSearchField"]
+        guard let el = element(system, kAXFocusedUIElementAttribute), let role = string(el, kAXRoleAttribute) else { return false }
+        return textRoles.contains(role)
+    }
+
+    /// Walks up from a menu item: true when it hangs off the app's own menu bar.
+    private static func inAppMenuBar(_ item: AXUIElement, deadline: Double) -> Bool {
+        var el = item
+        for _ in 0..<8 {
+            if CFAbsoluteTimeGetCurrent() > deadline { return false }
+            guard let parent = element(el, kAXParentAttribute) else { return false }
+            let role = string(parent, kAXRoleAttribute)
+            if role == kAXMenuBarRole { return true }
+            if role == kAXApplicationRole { return false }
+            el = parent
+        }
+        return false
     }
 
     // MARK: attribute helpers

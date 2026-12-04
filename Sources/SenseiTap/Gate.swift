@@ -48,6 +48,12 @@ public final class Gate {
             guard let hit = probeIfUseful(event.location) else { return false }
             if hit.pid == ownPid { return false }         // Sensei's own menu always works
             downOnMenuBar = hit.role == "AXMenuBarItem"
+            if case .dockApp = hit.target {
+                // ⌘/⌥/⌃-click, or the app already in front: a different action, not a slow switch.
+                let f = event.flags
+                if f.contains(.maskCommand) || f.contains(.maskAlternate) || f.contains(.maskControl) { return false }
+                if let b = hit.dockBundleId, b == frontApp() { return false }
+            }
             let drop = decide(judge.judge(.click(hit.target), at: clock(), app: hit.bundleId))
             swallowNextMouseUp = drop                     // a dropped down needs its up dropped too
             return drop

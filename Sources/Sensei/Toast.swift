@@ -43,8 +43,10 @@ final class Toast {
         detail.font = .systemFont(ofSize: 15)
         detail.textColor = .secondaryLabelColor
         detail.alignment = .center
-        detail.lineBreakMode = .byTruncatingTail
-        detail.frame = NSRect(x: 16, y: 18, width: width - 32, height: 22)
+        detail.lineBreakMode = .byWordWrapping
+        detail.maximumNumberOfLines = 2
+        detail.cell?.truncatesLastVisibleLine = true
+        detail.frame = NSRect(x: 16, y: 8, width: width - 32, height: 40)
 
         button.bezelStyle = .rounded
         button.controlSize = .small
@@ -91,7 +93,7 @@ final class Toast {
         panel.contentView?.frame = NSRect(x: 0, y: 0, width: width, height: height)
         bar.frame = NSRect(x: 0, y: 0, width: 8, height: height)
         headline.frame = NSRect(x: 16, y: 50 + extra, width: width - 32, height: 58)
-        detail.frame = NSRect(x: 16, y: 18 + extra, width: width - 32, height: 22)
+        detail.frame = NSRect(x: 16, y: 8 + extra, width: width - 32, height: 40)
 
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main

@@ -177,7 +177,7 @@ final class Store {
         for line in text.split(separator: "\n") {
             guard let r = try? dec.decode(Record.self, from: Data(line.utf8)), Judge.localDay(r.t) == today else { continue }
             if r.kind == .slow { s.slow += 1 }
-            if r.kind == .obeyed { s.obeyed += 1 }
+            if r.kind == .obeyed || r.kind == .used { s.obeyed += 1 }
         }
         return s
     }
