@@ -9,6 +9,7 @@ final class Toast {
     private let detail = NSTextField(labelWithString: "")
     private let bar = NSView()
     private let button = NSButton(title: "Don't remind me", target: nil, action: nil)
+    private let close = NSButton(title: "✕", target: nil, action: nil)
     private var onButton: (() -> Void)?
     private var generation = 0
     private let buttonRow: CGFloat = 34
@@ -51,7 +52,19 @@ final class Toast {
         button.action = #selector(tapped)
         button.frame = NSRect(x: (width - 150) / 2, y: 10, width: 150, height: 24)
 
-        [bar, headline, detail, button].forEach { bg.addSubview($0) }
+        close.isBordered = false
+        close.font = .systemFont(ofSize: 15, weight: .semibold)
+        close.contentTintColor = .secondaryLabelColor
+        close.target = self
+        close.action = #selector(dismiss)
+        close.toolTip = "Close"
+
+        [bar, headline, detail, button, close].forEach { bg.addSubview($0) }
+    }
+
+    @objc private func dismiss() {
+        onButton = nil
+        panel.orderOut(nil)
     }
 
     @objc private func tapped() {
@@ -71,6 +84,8 @@ final class Toast {
         let extra: CGFloat = onMute == nil ? 0 : buttonRow
         let height = self.height + extra
         button.isHidden = onMute == nil
+        close.isHidden = onMute == nil
+        close.frame = NSRect(x: width - 34, y: height - 32, width: 26, height: 26)
         panel.ignoresMouseEvents = onMute == nil
         panel.setContentSize(NSSize(width: width, height: height))
         panel.contentView?.frame = NSRect(x: 0, y: 0, width: width, height: height)
