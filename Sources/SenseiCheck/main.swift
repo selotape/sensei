@@ -71,7 +71,7 @@ do {
     let j = judge([.menuClick: .block])
     _ = j.judge(newWindow, at: t0)
     let o = j.judge(key(45, [.shift, .command]), at: t0 + 11)
-    check("T13", !o.records.contains { $0.kind == .obeyed } && j.score.obeyed == 0)   // a late use still counts as "used"
+    check("T13", !o.records.contains { $0.kind == .obeyed } && o.action != .obeyed && o.records.first?.kind == .used)   // a late use is a plain "used"
 }
 
 // T14-T19: arrow spam
