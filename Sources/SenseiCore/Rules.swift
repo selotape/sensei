@@ -27,7 +27,7 @@ public enum Rules {
     ]
 
     public static func evaluate(_ rule: RuleID, _ input: Input, streak: Streak, mode: Mode, threshold: Int,
-                                app: String? = nil) -> RuleHit? {
+                                deleteThreshold: Int = 9, app: String? = nil) -> RuleHit? {
         let term = app.map { terminals.contains($0) } ?? false
         switch rule {
         case .menuClick: return menuClick(input)
@@ -35,15 +35,15 @@ public enum Rules {
         case .browserTab: return browserTab(input)
         case .arrowSpam: return spam(input, streak, mode, threshold, codes: [KeyNames.left, KeyNames.right], mods: [],
                                      lesson: term ? shellLineLesson(.arrowSpam) : arrowLesson)
-        case .deleteSpam: return spam(input, streak, mode, threshold, codes: [KeyNames.delete], mods: [],
+        case .deleteSpam: return spam(input, streak, mode, deleteThreshold, codes: [KeyNames.delete], mods: [],
                                       lesson: { _ in term ? shellDeleteLesson : deleteLesson })
         case .wordJumpSpam: return spam(input, streak, mode, threshold, codes: [KeyNames.left, KeyNames.right], mods: [.option],
                                         lesson: term ? shellLineLesson(.wordJumpSpam) : wordJumpLesson)
         }
     }
 
-    static let shellDeleteLesson = Lesson(rule: .deleteSpam, headline: "⌃W", detail: "Shell: delete a word. ⌃U deletes to line start",
-                                          expect: [Shortcut(.control, "W"), Shortcut(.control, "U")])
+    static let shellDeleteLesson = Lesson(rule: .deleteSpam, headline: "⌃W", detail: "Shell: ⌃W deletes one whole word at a time",
+                                          expect: [Shortcut(.control, "W")])
 
     static func shellLineLesson(_ rule: RuleID) -> (Int) -> Lesson {
         { code in
@@ -102,8 +102,9 @@ public enum Rules {
                      expect: [Shortcut(.option, "→"), Shortcut(.command, "→")])
     }
 
-    static let deleteLesson = Lesson(rule: .deleteSpam, headline: "⌥⌫", detail: "Delete a word. ⌘⌫ deletes to line start",
-                                     expect: [Shortcut(.option, "⌫"), Shortcut(.command, "⌫")])
+    // Only the word shortcut: ⌘⌫ wipes the whole line, which is never what a few ⌫ meant.
+    static let deleteLesson = Lesson(rule: .deleteSpam, headline: "⌥⌫", detail: "⌥⌫ deletes one whole word at a time",
+                                     expect: [Shortcut(.option, "⌫")])
 
     static func wordJumpLesson(_ code: Int) -> Lesson {
         code == KeyNames.left

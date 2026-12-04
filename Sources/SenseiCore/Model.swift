@@ -105,6 +105,7 @@ public struct Config: Codable, Equatable {
     public var paused: Bool
     public var modes: [String: Mode]          // RuleID.rawValue -> Mode
     public var spamThreshold: Int
+    public var deleteThreshold: Int           // ⌫ presses in a row before the delete hint (a few is normal typing)
     public var spamGap: Double                // seconds between presses in a streak
     public var obeyWindow: Double             // seconds to redo it the right way
     public var toastSeconds: Double
@@ -122,17 +123,18 @@ public struct Config: Codable, Equatable {
     ]
 
     public static let starter = Config(
-        paused: false, modes: [:], spamThreshold: 5, spamGap: 0.6, obeyWindow: 10,
+        paused: false, modes: [:], spamThreshold: 5, deleteThreshold: 9, spamGap: 0.6, obeyWindow: 10,
         toastSeconds: 2.5, texts: [:], exemptBundleIds: [], breakerBlocks: 20, breakerWindow: 60,
         muted: [], graduateAfter: 10, escalateAfter: 5)
 
-    public init(paused: Bool, modes: [String: Mode], spamThreshold: Int, spamGap: Double,
+    public init(paused: Bool, modes: [String: Mode], spamThreshold: Int, deleteThreshold: Int = 9, spamGap: Double,
                 obeyWindow: Double, toastSeconds: Double, texts: [String: LessonText],
                 exemptBundleIds: [String], breakerBlocks: Int, breakerWindow: Double,
                 muted: [String] = [], graduateAfter: Int = 10, escalateAfter: Int = 0) {
         self.paused = paused
         self.modes = modes
         self.spamThreshold = spamThreshold
+        self.deleteThreshold = deleteThreshold
         self.spamGap = spamGap
         self.obeyWindow = obeyWindow
         self.toastSeconds = toastSeconds
@@ -151,6 +153,7 @@ public struct Config: Codable, Equatable {
         paused = try c.decodeIfPresent(Bool.self, forKey: .paused) ?? s.paused
         modes = try c.decodeIfPresent([String: Mode].self, forKey: .modes) ?? s.modes
         spamThreshold = try c.decodeIfPresent(Int.self, forKey: .spamThreshold) ?? s.spamThreshold
+        deleteThreshold = try c.decodeIfPresent(Int.self, forKey: .deleteThreshold) ?? s.deleteThreshold
         spamGap = try c.decodeIfPresent(Double.self, forKey: .spamGap) ?? s.spamGap
         obeyWindow = try c.decodeIfPresent(Double.self, forKey: .obeyWindow) ?? s.obeyWindow
         toastSeconds = try c.decodeIfPresent(Double.self, forKey: .toastSeconds) ?? s.toastSeconds
@@ -171,6 +174,7 @@ public struct Config: Codable, Equatable {
         func c(_ v: Double, _ lo: Double, _ hi: Double, _ dflt: Double) -> Double { v.isFinite ? min(max(v, lo), hi) : dflt }
         let s = Config.starter
         spamThreshold = min(max(spamThreshold, 2), 50)
+        deleteThreshold = min(max(deleteThreshold, 4), 50)
         spamGap = c(spamGap, 0.05, 2, s.spamGap)
         obeyWindow = c(obeyWindow, 1, 60, s.obeyWindow)
         toastSeconds = c(toastSeconds, 0.5, 10, s.toastSeconds)

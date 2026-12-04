@@ -156,7 +156,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !o.records.isEmpty { store.append(o.records) }
         if o.records.contains(where: { $0.kind == .breaker }) { breakerTripped = true }
         DispatchQueue.main.async { [self] in
-            let secs = judge.config.toastSeconds
+            // Long enough to read: at least 2.5 s plus ~0.35 s a word.
+            let words = Double((o.verdict.lesson?.detail ?? "").split(separator: " ").count)
+            let secs = max(judge.config.toastSeconds, 2.5 + 0.35 * words)
             switch o.verdict {
             case .hint(let l): toast.show(headline: l.headline, detail: l.detail, color: .systemBlue, seconds: secs)
             case .block(let l): toast.show(headline: l.headline, detail: l.detail, color: .systemRed, seconds: secs)

@@ -22,6 +22,7 @@ func judge(_ modes: [RuleID: Mode] = [:]) -> Judge {
     var c = Config.starter
     c.graduateAfter = 0   // tests opt in to graduation and escalation
     c.escalateAfter = 0
+    c.deleteThreshold = 5  // older tests use 5 presses
     for (r, m) in modes { c.modes[r.rawValue] = m }
     return Judge(config: c, dayKey: utc)
 }
@@ -344,6 +345,16 @@ do {
     j.seedHistory([Record(t: 1, kind: .slow, shortcut: "⌘N"), Record(t: 2, kind: .slow, shortcut: "⌘N"),
                    Record(t: 3, kind: .used, shortcut: "⌘N")])
     check("T39 seed history", j.misses["⌘N"] == 2 && j.missStreak["⌘N"] == 0 && j.useStreak["⌘N"] == 1)
+}
+do {
+    // Delete hint: needs 9 presses by default (a few ⌫ is normal typing), and teaches only the word shortcut.
+    var c = Config.starter
+    c.modes[RuleID.deleteSpam.rawValue] = .hint
+    let j = Judge(config: c, dayKey: utc)
+    let o = (0..<9).map { j.judge(key(KeyNames.delete), at: t0 + Double($0) * 0.1, app: "com.apple.TextEdit") }
+    let l = o[8].verdict.lesson
+    check("T40 delete hint at 9, word only", o[0..<8].allSatisfy { $0.verdict == .allow } && l?.headline == "⌥⌫"
+          && l?.expect == [Shortcut(.option, "⌫")] && l?.detail.contains("⌘") == false)
 }
 
 // S1-S5: security-review regressions

@@ -8,5 +8,5 @@
     "browserTab": "off"
   },
   "escalateAfter": 0,
-  "toastSeconds": 2
+  "toastSeconds": 4
 }

@@ -163,7 +163,8 @@ public final class Judge {
         for rule in Rules.order {
             let base = config.mode(rule)
             if base == .off { continue }
-            guard let hit = Rules.evaluate(rule, input, streak: streak, mode: base, threshold: config.spamThreshold, app: app) else { continue }
+            guard let hit = Rules.evaluate(rule, input, streak: streak, mode: base, threshold: config.spamThreshold,
+                                              deleteThreshold: config.deleteThreshold, app: app) else { continue }
             var lesson = applyText(hit.lesson)
             let h = hit.lesson.headline
             // Muted or graduated: you know this one, stay quiet.
